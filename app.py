@@ -34,7 +34,11 @@ app.config['TEMPLATES_AUTO_RELOAD'] = True
 def _versao_estatico(endpoint, values):
     if endpoint == 'static' and 'filename' in values:
         caminho = os.path.join(app.static_folder, values['filename'])
-        if os.path.isfile(caminho):
+        # Na Vercel todos os arquivos têm a mesma data: usa o id da publicação
+        publicacao = os.environ.get('VERCEL_DEPLOYMENT_ID') or os.environ.get('VERCEL_GIT_COMMIT_SHA')
+        if publicacao:
+            values['v'] = publicacao[-10:]
+        elif os.path.isfile(caminho):
             values['v'] = int(os.path.getmtime(caminho))
 
 # Na Vercel só a pasta /tmp aceita gravação (e ela é apagada de vez em quando):
