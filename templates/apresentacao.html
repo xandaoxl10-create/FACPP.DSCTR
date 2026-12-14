@@ -1,0 +1,241 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+  {% include 'components/head.html' %}
+  <title>Apresentação — Central de Distribuição · Faculdade Paulo Picanço</title>
+  <style>
+    :root { --vinho: #6b0a26; --vinho-2: #8a0f33; --ouro: #f5b301; }
+    body { font-family: 'Inter', system-ui, sans-serif; background: #f3f4f6; }
+    .marca { background: var(--vinho); }
+    .pino { position: absolute; transform: translate(-50%, -50%); width: 30px; height: 30px; border-radius: 999px;
+            background: var(--ouro); color: #3b0613; font-weight: 900; font-size: 14px; display: flex;
+            align-items: center; justify-content: center; border: 3px solid #fff;
+            box-shadow: 0 0 0 3px rgba(107,10,38,.55), 0 6px 14px rgba(0,0,0,.25); cursor: pointer; transition: transform .15s; }
+    .pino:hover, .pino.ativo { transform: translate(-50%, -50%) scale(1.25); }
+    .pino.ativo { background: #fff; box-shadow: 0 0 0 4px var(--ouro), 0 0 0 9px rgba(245,179,1,.35); }
+    .passo.ativo { background: #fff7e0; border-color: var(--ouro); }
+    .fade { animation: fade .25s ease; }
+    @keyframes fade { from { opacity: 0; transform: translateY(6px); } to { opacity: 1; transform: none; } }
+  </style>
+</head>
+<body class="min-h-screen antialiased text-slate-900">
+  <header class="marca text-white">
+    <div class="h-1.5" style="background: var(--ouro)"></div>
+    <div class="max-w-7xl mx-auto px-4 sm:px-6 py-3 flex items-center justify-between gap-3">
+      <div class="flex items-center gap-3">
+        {% with classe='w-9 h-10' %}{% include 'components/brasao.html' %}{% endwith %}
+        <div class="leading-tight">
+          <div class="text-[10px] font-extrabold tracking-[.2em] text-white/70">FACULDADE PAULO PICANÇO</div>
+          <div class="font-black text-base sm:text-lg">Central de Distribuição — Passo a passo</div>
+        </div>
+      </div>
+      <a href="/central" class="px-4 py-2 rounded-xl bg-white text-[color:var(--vinho)] font-extrabold text-sm hover:bg-amber-50">Abrir o sistema →</a>
+    </div>
+  </header>
+
+  <main id="palco" class="max-w-7xl mx-auto px-4 sm:px-6 py-6"></main>
+
+  <footer class="max-w-7xl mx-auto px-4 sm:px-6 pb-8">
+    <div class="flex items-center justify-between gap-3">
+      <button id="btn-voltar" type="button" class="px-4 py-2.5 rounded-xl bg-white border border-slate-300 font-extrabold text-sm disabled:opacity-40">← Voltar</button>
+      <div id="pontos" class="flex flex-wrap justify-center gap-1.5"></div>
+      <button id="btn-avancar" type="button" class="px-4 py-2.5 rounded-xl text-white font-extrabold text-sm" style="background: var(--vinho)">Próximo →</button>
+    </div>
+    <p class="text-center text-[11px] text-slate-400 mt-3">Use as setas ← → do teclado para navegar. Clique nos números amarelos para ver cada parte da tela.</p>
+  </footer>
+
+<script>
+// Cada etapa: tela do sistema, print e os pontos explicados (x/y em % da imagem)
+const ETAPAS = [
+  {
+    capa: true,
+    titulo: 'Bem-vindo à Central de Distribuição',
+    texto: 'Este é o sistema que controla tudo o que sai e volta da Central: materiais de consumo, equipamentos emprestados às clínicas, pedidos dos alunos e professores e os kits docentes.',
+    itens: [
+      ['🛡️', 'Saída com conferência', 'Todo equipamento sai testado e volta com vistoria.'],
+      ['📦', 'Estoque sempre certo', 'Cada saída de material desconta do estoque na hora.'],
+      ['🔧', 'Manutenção registrada', 'Aparelho com defeito fica bloqueado até ser consertado.'],
+      ['☁️', 'Tudo salvo no servidor', 'Todos que usam o sistema veem os mesmos dados.'],
+    ],
+  },
+  {
+    aba: 'central_painel', img: 'central_painel', rotulo: 'Painel Clínico',
+    titulo: '1. Painel Clínico — o resumo do dia',
+    texto: 'É a primeira tela. Mostra o que precisa de atenção agora, sem precisar procurar.',
+    pontos: [
+      [29, 20, 'Saudação e atalhos', 'Quantas saídas, empréstimos e devoluções houve hoje. Os botões “Abrir Balcão” e “Pedido de empréstimo” levam direto para essas telas.'],
+      [37, 31, 'Alertas', 'Devoluções atrasadas, pedidos urgentes e materiais no estoque mínimo. Clique em “Ver” para ir até o problema.'],
+      [30, 57, 'Números principais', 'Equipamentos disponíveis, itens fora aguardando devolução, pedidos esperando e materiais no mínimo.'],
+      [33.5, 68.5, 'Fora agora', 'Quem está com cada equipamento e há quanto tempo. Dá para dar baixa aqui mesmo com “Voltou OK”.'],
+      [77.7, 68.5, 'Pedidos', 'Pedidos das clínicas esperando atendimento. O botão “Atender” separa e dá baixa.'],
+    ],
+  },
+  {
+    aba: 'balcao', img: 'balcao', rotulo: 'Saída Clínica (Balcão)',
+    titulo: '2. Saída Clínica (Balcão) — entregar um item',
+    texto: 'É aqui que o atendente registra tudo que sai do balcão. Siga os passos na ordem:',
+    pontos: [
+      [35.4, 49.4, 'Quem está retirando', 'Digite o nome, CPF ou matrícula. Se a pessoa ainda não estiver cadastrada, digite o nome completo e aperte Enter.'],
+      [58, 49.4, 'Curso e Box', 'Escolha o curso/clínica e informe a clínica e o box (ex.: Clínica 01 · Box 05).'],
+      [46, 70.5, 'Equipamento ou material', 'Digite o nome, código ou patrimônio e aperte Enter — ou clique num dos equipamentos sugeridos logo abaixo.'],
+      [45.7, 91, 'Condição na saída', 'Teste o equipamento na frente do solicitante: Funcionando, Com ressalva ou Com defeito (com defeito ele vai para manutenção e não sai).'],
+      [85, 40, 'Em uso — aguardando retorno', 'Os equipamentos que estão fora aparecem aqui. Quando voltarem, clique em “Voltou OK” ou em “Avaria”.'],
+    ],
+  },
+  {
+    aba: 'emprestimos', img: 'emprestimos', rotulo: 'Empréstimos',
+    titulo: '3. Empréstimos — devolução com vistoria',
+    texto: 'Lista tudo que está emprestado. Nenhum equipamento volta sem conferência.',
+    pontos: [
+      [50, 26.3, 'Buscar', 'Procure pelo aluno, equipamento ou patrimônio.'],
+      [89, 34.8, 'Vistoria & Dar Baixa', 'Teste o equipamento na devolução. Se voltou bom, ele fica disponível. Se voltou com avaria, descreva o problema e ele vai para Manutenção.'],
+      [80, 34.8, 'Termo', 'Gera o termo de vistoria (saída e retorno) para copiar ou imprimir.'],
+      [90, 20.4, 'Registrar Empréstimo', 'Atalho para emprestar um equipamento.'],
+    ],
+    dica: '🔧 Quando um equipamento em manutenção for consertado, clique em “✔ Consertado”. Abre uma janela para escrever o que foi feito no conserto (ex.: “trocado o cabo”). Essa descrição fica guardada no histórico do aparelho.',
+  },
+  {
+    aba: 'pedidos_emprestimo', img: 'pedidos_emprestimo', rotulo: 'Pedidos de Empréstimo',
+    titulo: '4. Pedidos de Empréstimo — pedir antes',
+    texto: 'Quem precisa de um equipamento ou material pode pedir antes. Na hora, o balcão só confere e clica em “Emprestar”.',
+    pontos: [
+      [93.4, 18, 'Novo Pedido', 'Crie o pedido: quem pede, o que precisa e para qual clínica/box.'],
+      [59.6, 30, 'Esperando', 'Os pedidos aparecem aqui até serem atendidos.'],
+    ],
+  },
+  {
+    aba: 'fila', img: 'fila', rotulo: 'Fila de Pedidos',
+    titulo: '5. Fila de Pedidos — materiais para as clínicas',
+    texto: 'Pedidos de material de consumo feitos pelas clínicas, na ordem de chegada.',
+    pontos: [
+      [43.4, 27.4, 'Prioridade', 'Pedidos urgentes ficam marcados em vermelho para serem atendidos primeiro.'],
+      [89, 29.7, 'Atender & Dar Baixa', 'Separe os itens e clique aqui: o pedido sai da fila e o estoque é descontado.'],
+      [92, 20.4, 'Novo Pedido', 'Registre um pedido que chegou por telefone ou pessoalmente.'],
+    ],
+  },
+  {
+    aba: 'kits', img: 'kits', rotulo: 'Kits Docentes',
+    titulo: '6. Kits Docentes — pacotes prontos',
+    texto: 'Pacotes de materiais já montados para cada professor e turno clínico.',
+    pontos: [
+      [41, 39.4, 'Dispensar Kit Completo', 'Entrega o kit inteiro com um clique e desconta todos os itens do estoque.'],
+      [91, 20.4, 'Novo Kit Docente', 'Monte um kit novo: escolha o professor, a clínica e os materiais.'],
+    ],
+  },
+  {
+    aba: 'central_boxes', img: 'central_boxes', rotulo: 'Mapa dos Boxes',
+    titulo: '7. Mapa dos Boxes — onde está cada coisa',
+    texto: 'Mostra os 80 boxes das clínicas e o que está acontecendo em cada um.',
+    pontos: [
+      [46, 31.7, 'Legenda', 'Vermelho = atrasado, azul = emprestado, amarelo = pedido, verde = atendido hoje. “Só ocupados” esconde os boxes livres.'],
+      [36.9, 41, 'Box com movimento', 'O número em cima mostra quantos itens estão naquele box.'],
+      [85.4, 47.8, 'Detalhes do box', 'Clique num box para ver o que está com ele e dar baixa ou liberar material.'],
+    ],
+  },
+  {
+    aba: 'central_inventario', img: 'central_inventario', rotulo: 'Materiais (Inventário)',
+    titulo: '8. Materiais (Inventário) — o estoque',
+    texto: 'Todos os materiais, com lote, validade, local e saldo. O sistema usa primeiro o lote que vence antes (FEFO).',
+    pontos: [
+      [52, 26.3, 'Buscar', 'Procure por código, nome ou prateleira. Ao lado, filtre por grupo.'],
+      [59, 41, 'Lotes (FEFO)', 'Cada lote com a validade e a quantidade.'],
+      [70, 40.3, 'Saldo / mínimo', 'Verde = saldo bom. Vermelho = abaixo do mínimo, hora de pedir mais.'],
+      [81.6, 20.4, 'Registrar Entrada', 'Lance a chegada de material (nota, lote, validade e quantidade).'],
+      [88.6, 39.8, 'Ações', '+ Lote, Editar, Mover de local e imprimir etiqueta.'],
+    ],
+  },
+  {
+    final: true,
+    titulo: 'Agora é com você!',
+    texto: 'Este é um ambiente de teste: pode lançar, emprestar e devolver à vontade. Os dados são de exemplo.',
+    itens: [
+      ['🔎', 'Buscar (Ctrl+K)', 'No topo do sistema: encontra qualquer tela, material ou equipamento.'],
+      ['📄', 'Puxar Relatório de Saídas', 'Gera o relatório de tudo que saiu, em PDF ou Excel.'],
+      ['✅', 'Salvo no servidor', 'Esse aviso no topo confirma que o que você lançou foi gravado.'],
+      ['💬', 'Achou algo estranho?', 'Anote a tela e o que você fez, e mande para a equipe.'],
+    ],
+  },
+];
+
+let atual = 0, pontoAtivo = 0;
+const esc = s => String(s).replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+const IMG = nome => `{{ url_for('static', filename='img/apresentacao/') }}${nome}.webp`;
+
+function telaCartoes(e) {
+  return `
+    <section class="fade rounded-3xl overflow-hidden shadow-xl border border-slate-200 bg-white">
+      <div class="marca text-white px-6 sm:px-10 py-10 sm:py-14">
+        <div class="text-[11px] font-extrabold tracking-[.25em] text-white/70 mb-2">${e.final ? 'FIM DA APRESENTAÇÃO' : 'APRESENTAÇÃO'}</div>
+        <h1 class="text-3xl sm:text-4xl font-black">${esc(e.titulo)}</h1>
+        <p class="mt-3 max-w-2xl text-white/85 text-base sm:text-lg">${esc(e.texto)}</p>
+      </div>
+      <div class="grid sm:grid-cols-2 lg:grid-cols-4 gap-4 p-6 sm:p-10">
+        ${e.itens.map(([ic, t, d]) => `
+          <div class="p-5 rounded-2xl border border-slate-200 bg-slate-50">
+            <div class="text-3xl mb-2">${ic}</div>
+            <div class="font-extrabold">${esc(t)}</div>
+            <div class="text-sm text-slate-600 mt-1">${esc(d)}</div>
+          </div>`).join('')}
+      </div>
+      <div class="px-6 sm:px-10 pb-10">
+        ${e.final
+          ? `<a href="/central" class="inline-block px-6 py-3 rounded-xl text-white font-black" style="background: var(--vinho)">Abrir a Central de Distribuição →</a>
+             <button type="button" onclick="ir(0)" class="ml-2 px-5 py-3 rounded-xl bg-white border border-slate-300 font-extrabold">↺ Ver de novo</button>`
+          : `<button type="button" onclick="ir(1)" class="px-6 py-3 rounded-xl text-white font-black" style="background: var(--vinho)">Começar o passo a passo →</button>
+             <span class="ml-3 text-sm text-slate-500">${ETAPAS.length - 2} telas · leva uns 5 minutos</span>`}
+      </div>
+    </section>`;
+}
+
+function telaPrint(e) {
+  const p = e.pontos;
+  return `
+    <section class="fade grid lg:grid-cols-[360px_1fr] gap-5 items-start">
+      <div class="bg-white rounded-2xl border border-slate-200 shadow-sm p-5 space-y-3 lg:sticky lg:top-4">
+        <div class="text-[11px] font-extrabold tracking-[.2em] text-[color:var(--vinho)]">ABA: ${esc(e.rotulo).toUpperCase()}</div>
+        <h2 class="text-xl font-black leading-tight">${esc(e.titulo)}</h2>
+        <p class="text-sm text-slate-600">${esc(e.texto)}</p>
+        <ol class="space-y-2">
+          ${p.map((pt, i) => `
+            <li>
+              <button type="button" onclick="marcar(${i})" class="passo ${i === pontoAtivo ? 'ativo' : ''} w-full text-left flex gap-3 p-3 rounded-xl border border-slate-200 hover:bg-amber-50/60">
+                <span class="w-6 h-6 flex-shrink-0 rounded-full font-black text-xs flex items-center justify-center" style="background: var(--ouro); color: #3b0613">${i + 1}</span>
+                <span><span class="block font-extrabold text-sm">${esc(pt[2])}</span><span class="block text-[13px] text-slate-600 mt-0.5">${esc(pt[3])}</span></span>
+              </button>
+            </li>`).join('')}
+        </ol>
+        ${e.dica ? `<div class="p-3 rounded-xl bg-emerald-50 border border-emerald-200 text-[13px] text-emerald-900">${esc(e.dica)}</div>` : ''}
+        <a href="/central?aba=${e.aba}" target="_blank" class="block text-center px-4 py-2.5 rounded-xl bg-slate-900 text-white font-extrabold text-sm">Abrir esta tela no sistema ↗</a>
+      </div>
+      <div class="relative rounded-2xl overflow-hidden border border-slate-200 shadow-xl bg-white">
+        <img src="${IMG(e.img)}" alt="Tela ${esc(e.rotulo)} do sistema" class="block w-full h-auto" width="1400" height="900" />
+        ${p.map((pt, i) => `<button type="button" onclick="marcar(${i})" class="pino ${i === pontoAtivo ? 'ativo' : ''}" style="left:${pt[0]}%;top:${pt[1]}%" title="${esc(pt[2])}">${i + 1}</button>`).join('')}
+      </div>
+    </section>`;
+}
+
+function render() {
+  const e = ETAPAS[atual];
+  document.getElementById('palco').innerHTML = (e.capa || e.final) ? telaCartoes(e) : telaPrint(e);
+  document.getElementById('pontos').innerHTML = ETAPAS.map((x, i) =>
+    `<button type="button" onclick="ir(${i})" title="${esc(x.rotulo || x.titulo)}" class="h-2.5 rounded-full transition-all ${i === atual ? 'w-8' : 'w-2.5 bg-slate-300 hover:bg-slate-400'}" ${i === atual ? 'style="background: var(--vinho)"' : ''}></button>`).join('');
+  document.getElementById('btn-voltar').disabled = atual === 0;
+  const av = document.getElementById('btn-avancar');
+  av.style.visibility = atual === ETAPAS.length - 1 ? 'hidden' : 'visible';
+  try { history.replaceState(null, '', '#' + atual); } catch (err) {}
+}
+
+function ir(i) { atual = Math.max(0, Math.min(ETAPAS.length - 1, i)); pontoAtivo = 0; render(); window.scrollTo({ top: 0, behavior: 'smooth' }); }
+function marcar(i) { pontoAtivo = i; render(); }
+
+document.getElementById('btn-voltar').onclick = () => ir(atual - 1);
+document.getElementById('btn-avancar').onclick = () => ir(atual + 1);
+document.addEventListener('keydown', ev => {
+  if (ev.key === 'ArrowRight') ir(atual + 1);
+  if (ev.key === 'ArrowLeft') ir(atual - 1);
+});
+atual = Math.max(0, Math.min(ETAPAS.length - 1, parseInt(location.hash.slice(1), 10) || 0));
+render();
+</script>
+</body>
+</html>

@@ -97,6 +97,16 @@ function renderApp() {
             </div>
 
             <nav class="pt-3 space-y-1.5 text-[13.5px]">
+              <a
+                href="/apresentacao"
+                class="w-full text-left px-3.5 py-2.5 rounded-xl text-white/90 hover:bg-white/10 font-semibold flex items-center gap-3 transition"
+              >
+                <svg class="w-[18px] h-[18px] flex-shrink-0 text-white/90" fill="none" stroke="currentColor" stroke-width="1.9" viewBox="0 0 24 24">
+                  <path stroke-linecap="round" stroke-linejoin="round" d="M4 5h16v10H4zM12 15v4m-4 2h8M10 8.5v3l3-1.5z"/>
+                </svg>
+                <span>Apresentação (passo a passo)</span>
+              </a>
+
               <button
                 type="button"
                 onclick="showToast('Regulamento de Clínica — normas e protocolos ativos.', 'info')"

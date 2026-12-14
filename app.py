@@ -467,6 +467,12 @@ for _nome in PAGINAS:
     app.add_url_rule('/' + _nome, view_func=_pagina(_nome))
 
 
+@app.route('/apresentacao')
+def apresentacao():
+    """Passo a passo da Central de Distribuição para quem vai testar (só imagens, sem dados)."""
+    return render_template('apresentacao.html')
+
+
 @app.route('/tv')
 @login_obrigatorio
 def pagina_tv(u):
