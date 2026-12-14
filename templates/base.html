@@ -1,0 +1,29 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+  <!-- Portal Administrativo — Faculdade Paulo Picanço (FPP) -->
+{% include 'components/head.html' %}
+  <title>{% block titulo %}Portal Administrativo{% endblock %} — Faculdade Paulo Picanço</title>
+  {% block head_extra %}{% endblock %}
+</head>
+<body class="min-h-screen antialiased">
+  <div id="app-root" class="min-h-screen flex flex-col lg:flex-row no-print"></div>
+  <div id="print-report-area" class="print-only p-6 bg-white text-slate-900"></div>
+  <div id="modal-root" class="no-print"></div>
+  <div id="tv-root" class="no-print"></div>
+  <div id="toast-root" class="fixed bottom-4 right-4 z-[90] flex flex-col gap-2 max-w-sm w-full pointer-events-none no-print"></div>
+
+  <!-- Dados da sessão: quem está logado e o que pode abrir -->
+  <script>window.FPP = {{ fpp|tojson }};</script>
+
+  <!-- Base usada por todas as telas -->
+  <script src="{{ url_for('static', filename='js/comum.js') }}"></script>
+  <script src="{{ url_for('static', filename='js/sincronizacao.js') }}"></script>
+  <script src="{{ url_for('static', filename='js/layout.js') }}"></script>
+
+  <!-- Arquivos só deste módulo -->
+  {% block scripts %}{% endblock %}
+
+  <script>initApp();</script>
+</body>
+</html>

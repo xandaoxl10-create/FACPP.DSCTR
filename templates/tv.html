@@ -1,0 +1,17 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+{% include 'components/head.html' %}
+  <title>TV · Central de Distribuição</title>
+</head>
+<body class="min-h-screen antialiased bg-slate-950">
+  <div id="tv-root"></div>
+  <div id="modal-root"></div>
+  <div id="toast-root" class="fixed bottom-4 right-4 z-[90] flex flex-col gap-2 max-w-sm w-full pointer-events-none"></div>
+  <script>window.FPP = {{ fpp|tojson }};</script>
+  <script src="{{ url_for('static', filename='js/comum.js') }}"></script>
+  <script src="{{ url_for('static', filename='js/sincronizacao.js') }}"></script>
+  <script src="{{ url_for('static', filename='js/tv.js') }}"></script>
+  <script>initTv();</script>
+</body>
+</html>

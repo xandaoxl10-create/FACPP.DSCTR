@@ -1,0 +1,13 @@
+{% extends 'base.html' %}
+{% block titulo %}Almoxarifado / Estoque{% endblock %}
+{% block head_extra %}
+  <script src="https://cdnjs.cloudflare.com/ajax/libs/jspdf/2.5.1/jspdf.umd.min.js"></script>
+  <script src="https://cdnjs.cloudflare.com/ajax/libs/jspdf-autotable/3.8.2/jspdf.plugin.autotable.min.js"></script>
+{% endblock %}
+{% block scripts %}
+  <script src="{{ url_for('static', filename='js/inventario.js') }}"></script>
+  <script src="{{ url_for('static', filename='js/locais.js') }}"></script>
+  <script src="{{ url_for('static', filename='js/materiais.js') }}"></script>
+  <script src="{{ url_for('static', filename='js/estoque.js') }}"></script>
+  <script src="{{ url_for('static', filename='js/estoque_gestao.js') }}"></script>
+{% endblock %}

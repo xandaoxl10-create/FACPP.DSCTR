@@ -1,0 +1,25 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+{% include 'components/head.html' %}
+  <title>{% block titulo %}Entrar{% endblock %} — Faculdade Paulo Picanço</title>
+</head>
+<body class="min-h-screen antialiased flex items-center justify-center p-4 bg-[#f3f5f9]">
+  <div class="w-full max-w-md">
+    <div class="rounded-t-2xl fpp-sidebar text-white overflow-hidden">
+      <div class="fpp-top-strip h-2.5"></div>
+      <div class="px-6 py-5 flex items-center gap-3">
+        {% with classe='w-11 h-12 text-white' %}{% include 'components/brasao.html' %}{% endwith %}
+        <div class="leading-none">
+          <div class="text-[10px] font-semibold tracking-[0.14em] uppercase text-white/90 mb-1">Faculdade</div>
+          <div class="text-xl font-black">PAULO PICANÇO</div>
+          <div class="text-[11px] text-rose-200/80 mt-1">Central · Almoxarifado · Compras</div>
+        </div>
+      </div>
+    </div>
+    <div class="card-panel rounded-t-none p-6 space-y-4">
+      {% block conteudo %}{% endblock %}
+    </div>
+  </div>
+</body>
+</html>

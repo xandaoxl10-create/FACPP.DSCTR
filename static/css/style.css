@@ -1,0 +1,63 @@
+/* Estilos institucionais FPP (as demais classes vêm do Tailwind) */
+body {
+  font-family: 'Inter', system-ui, -apple-system, sans-serif;
+  background-color: #f3f5f9;
+  color: #0f172a;
+}
+.fpp-sidebar { background-color: #530419; }
+.fpp-top-strip { background-color: #f4b400; }
+.fpp-menu-active { background-color: #ad0838; color: #ffffff; }
+.card-panel {
+  background-color: #ffffff;
+  border: 1px solid #e2e8f0;
+  border-radius: 0.9rem;
+  box-shadow: 0 1px 2px rgba(15, 23, 42, 0.04);
+}
+.tab-scroll::-webkit-scrollbar { height: 5px; }
+.tab-scroll::-webkit-scrollbar-thumb { background: #cbd5e1; border-radius: 9999px; }
+.print-only { display: none; }
+@media print {
+  body { background: #ffffff !important; }
+  .no-print { display: none !important; }
+  .print-only { display: block !important; }
+  #print-report-area {
+    display: block !important;
+    position: static !important;
+    width: 100% !important;
+    padding: 0 !important;
+    margin: 0 !important;
+  }
+}
+
+/* Mapa dos Boxes: cartela pequena, 10 por linha no celular e 20 no computador */
+.grade-boxes { display: grid; gap: 5px; grid-template-columns: repeat(10, minmax(0, 1fr)); }
+@media (min-width: 1024px) { .grade-boxes { grid-template-columns: repeat(20, minmax(0, 1fr)); } }
+
+.bx {
+  position: relative; height: 34px; border-radius: 8px; border: 1px solid transparent;
+  display: flex; align-items: center; justify-content: center;
+  font-size: 11px; font-weight: 800; letter-spacing: .02em; font-variant-numeric: tabular-nums;
+  transition: transform .12s ease, box-shadow .12s ease, opacity .15s ease, filter .12s ease;
+  box-shadow: 0 1px 2px rgba(15, 23, 42, .06);
+}
+.bx:hover { transform: translateY(-2px); box-shadow: 0 6px 14px -4px rgba(15, 23, 42, .25); z-index: 5; }
+.bx:active { transform: translateY(0); }
+.bx-livre { background: #f8fafc; border-color: #e2e8f0; color: #94a3b8; }
+.bx-livre:hover { background: #fff; border-color: #cbd5e1; color: #475569; }
+.bx-atendido { background: linear-gradient(180deg, #ecfdf5, #d1fae5); border-color: #6ee7b7; color: #047857; }
+.bx-pedido { background: linear-gradient(180deg, #fef3c7, #fde68a); border-color: #f59e0b; color: #92400e; }
+.bx-uso { background: linear-gradient(180deg, #6366f1, #4338ca); border-color: #3730a3; color: #fff; box-shadow: 0 2px 6px -1px rgba(67, 56, 202, .45); }
+.bx-atrasado { background: linear-gradient(180deg, #f43f5e, #be123c); border-color: #9f1239; color: #fff; animation: bx-alerta 1.6s ease-in-out infinite; }
+@keyframes bx-alerta {
+  0%, 100% { box-shadow: 0 0 0 0 rgba(244, 63, 94, .55); }
+  50% { box-shadow: 0 0 0 5px rgba(244, 63, 94, 0); }
+}
+.bx-apagado { opacity: .18; filter: grayscale(.6); }
+.bx-apagado:hover { opacity: .6; }
+.bx-sel { outline: 3px solid #8b0a31; outline-offset: 2px; transform: translateY(-2px) scale(1.06); z-index: 6; }
+.bx-qtd {
+  position: absolute; top: -6px; right: -6px; min-width: 16px; height: 16px; padding: 0 3px;
+  border-radius: 999px; background: #0f172a; color: #fff; border: 2px solid #fff;
+  font-size: 9px; line-height: 12px; font-weight: 900;
+}
+.bx-ponto { display: inline-block; width: 12px; height: 12px; border-radius: 4px; border: 1px solid; animation: none; box-shadow: none; }

@@ -1,0 +1,987 @@
+{
+ "colecoes": {
+  "materiais": [
+   {
+    "id": "m1",
+    "codigo": "ODO-001",
+    "nome": "Luva de Procedimento Látex M (Cx 100)",
+    "grupo": "Odontológico",
+    "unidade": "Caixa",
+    "prateleira": "ALM-A1 · Prateleira 02",
+    "estoqueMinimo": 20,
+    "custoUnit": 28.9,
+    "custoAnterior": 31,
+    "lotes": [
+     {
+      "lote": "L-2026-14A",
+      "validade": "2027-08-15",
+      "qtd": 48
+     },
+     {
+      "lote": "L-2026-42B",
+      "validade": "2028-02-10",
+      "qtd": 35
+     }
+    ]
+   },
+   {
+    "id": "m2",
+    "codigo": "ODO-002",
+    "nome": "Anestésico Lidocaína 2% c/ Epinefrina (Cx 50)",
+    "grupo": "Odontológico",
+    "unidade": "Caixa",
+    "prateleira": "ALM-B2 · Armário Controlado",
+    "estoqueMinimo": 15,
+    "custoUnit": 112.5,
+    "custoAnterior": 108,
+    "lotes": [
+     {
+      "lote": "L-2026-08C",
+      "validade": "2027-05-20",
+      "qtd": 24
+     }
+    ]
+   },
+   {
+    "id": "m3",
+    "codigo": "ODO-003",
+    "nome": "Resina Composta A2 Nanoparticulada (Seringa 4g)",
+    "grupo": "Odontológico",
+    "unidade": "Unidade",
+    "prateleira": "ALM-A3 · Gaveta 04",
+    "estoqueMinimo": 12,
+    "custoUnit": 89,
+    "custoAnterior": 89,
+    "lotes": [
+     {
+      "lote": "L-2026-19D",
+      "validade": "2027-11-30",
+      "qtd": 18
+     }
+    ]
+   },
+   {
+    "id": "m4",
+    "codigo": "ODO-004",
+    "nome": "Máscara Tripla Descartável c/ Elástico (Cx 50)",
+    "grupo": "Odontológico",
+    "unidade": "Caixa",
+    "prateleira": "ALM-A1 · Prateleira 01",
+    "estoqueMinimo": 25,
+    "custoUnit": 14.5,
+    "custoAnterior": 16,
+    "lotes": [
+     {
+      "lote": "L-2026-31E",
+      "validade": "2028-06-01",
+      "qtd": 60
+     }
+    ]
+   },
+   {
+    "id": "m5",
+    "codigo": "ODO-005",
+    "nome": "Ácido Fosfórico 37% Gel (Kit 3 Seringas)",
+    "grupo": "Odontológico",
+    "unidade": "Kit",
+    "prateleira": "ALM-A3 · Gaveta 02",
+    "estoqueMinimo": 10,
+    "custoUnit": 19.9,
+    "custoAnterior": 18.5,
+    "lotes": [
+     {
+      "lote": "L-2026-22F",
+      "validade": "2027-09-12",
+      "qtd": 9
+     }
+    ]
+   },
+   {
+    "id": "m6",
+    "codigo": "ADM-008",
+    "nome": "Papel Toalha Interfolhado Branco (Fardo 1000 fls)",
+    "grupo": "Administrativo & Limpeza",
+    "unidade": "Fardo",
+    "prateleira": "DEP-02 · Corredor B",
+    "estoqueMinimo": 15,
+    "custoUnit": 16.8,
+    "custoAnterior": 16.8,
+    "lotes": [
+     {
+      "lote": "L-2026-77H",
+      "validade": "2029-01-15",
+      "qtd": 32
+     }
+    ]
+   },
+   {
+    "id": "m7",
+    "codigo": "ADM-012",
+    "nome": "Guardanapo de Papel Folha Simples (Pct 50)",
+    "grupo": "Administrativo & Limpeza",
+    "unidade": "Pacote",
+    "prateleira": "TESOURARIA - TERREO ISABELI",
+    "estoqueMinimo": 25,
+    "custoUnit": 4.2,
+    "custoAnterior": 4,
+    "lotes": [
+     {
+      "lote": "L-2026-91J",
+      "validade": "2029-06-30",
+      "qtd": 52
+     }
+    ]
+   },
+   {
+    "id": "m8",
+    "codigo": "LAB-001",
+    "nome": "Eppendorfs de 1,5 mL (Pct 500 un.)",
+    "grupo": "Laboratório & Pesquisa",
+    "unidade": "Pacote",
+    "prateleira": "LAB-PESQ · Armário 01",
+    "estoqueMinimo": 2,
+    "custoUnit": 68,
+    "custoAnterior": 68,
+    "lotes": []
+   },
+   {
+    "id": "m9",
+    "codigo": "LAB-002",
+    "nome": "Tubos Falcon de 50 mL (Pct 50 un.)",
+    "grupo": "Laboratório & Pesquisa",
+    "unidade": "Pacote",
+    "prateleira": "LAB-PESQ · Armário 01",
+    "estoqueMinimo": 2,
+    "custoUnit": 84.5,
+    "custoAnterior": 84.5,
+    "lotes": []
+   },
+   {
+    "id": "m10",
+    "codigo": "LAB-003",
+    "nome": "Papel-alumínio",
+    "grupo": "Laboratório & Pesquisa",
+    "unidade": "Rolo",
+    "prateleira": "LAB-PESQ · Bancada 01",
+    "estoqueMinimo": 2,
+    "custoUnit": 12.9,
+    "custoAnterior": 12.9,
+    "lotes": []
+   },
+   {
+    "id": "m11",
+    "codigo": "LAB-004",
+    "nome": "Fita indicadora de pH",
+    "grupo": "Laboratório & Pesquisa",
+    "unidade": "Caixa",
+    "prateleira": "LAB-PESQ · Armário 02",
+    "estoqueMinimo": 2,
+    "custoUnit": 42,
+    "custoAnterior": 42,
+    "lotes": []
+   },
+   {
+    "id": "m12",
+    "codigo": "LAB-005",
+    "nome": "Sílica gel azul",
+    "grupo": "Laboratório & Pesquisa",
+    "unidade": "Pacote",
+    "prateleira": "LAB-PESQ · Armário 02",
+    "estoqueMinimo": 2,
+    "custoUnit": 35,
+    "custoAnterior": 35,
+    "lotes": []
+   },
+   {
+    "id": "m13",
+    "codigo": "LAB-006",
+    "nome": "Béquer de vidro de 100 mL",
+    "grupo": "Laboratório & Pesquisa",
+    "unidade": "Unidade",
+    "prateleira": "LAB-PESQ · Vidrarias",
+    "estoqueMinimo": 4,
+    "custoUnit": 18.5,
+    "custoAnterior": 18.5,
+    "lotes": []
+   },
+   {
+    "id": "m14",
+    "codigo": "LAB-007",
+    "nome": "Alicate de bico meia-cana (bico fino)",
+    "grupo": "Laboratório & Pesquisa",
+    "unidade": "Unidade",
+    "prateleira": "LAB-PESQ · Bancada 02",
+    "estoqueMinimo": 1,
+    "custoUnit": 39.9,
+    "custoAnterior": 39.9,
+    "lotes": []
+   },
+   {
+    "id": "m15",
+    "codigo": "LAB-008",
+    "nome": "Pinça clínica odontológica",
+    "grupo": "Laboratório & Pesquisa",
+    "unidade": "Unidade",
+    "prateleira": "LAB-PESQ · Instrumentais",
+    "estoqueMinimo": 3,
+    "custoUnit": 29.5,
+    "custoAnterior": 29.5,
+    "lotes": []
+   },
+   {
+    "id": "m16",
+    "codigo": "LAB-009",
+    "nome": "Cianoacrilato Tekbond 20 g",
+    "grupo": "Laboratório & Pesquisa",
+    "unidade": "Unidade",
+    "prateleira": "LAB-PESQ · Bancada 01",
+    "estoqueMinimo": 3,
+    "custoUnit": 19.8,
+    "custoAnterior": 19.8,
+    "lotes": []
+   },
+   {
+    "id": "m17",
+    "codigo": "LAB-010",
+    "nome": "Bis-GMA (Bisfenol A glicidil dimetacrilato) 400g a 1000g",
+    "grupo": "Laboratório & Pesquisa",
+    "unidade": "Unidade",
+    "prateleira": "LAB-PESQ · Reagentes",
+    "estoqueMinimo": 1,
+    "custoUnit": 690,
+    "custoAnterior": 690,
+    "lotes": []
+   },
+   {
+    "id": "m18",
+    "codigo": "LAB-011",
+    "nome": "UDMA (Uretano dimetacrilato) 500g ou mais",
+    "grupo": "Laboratório & Pesquisa",
+    "unidade": "Unidade",
+    "prateleira": "LAB-PESQ · Reagentes",
+    "estoqueMinimo": 1,
+    "custoUnit": 740,
+    "custoAnterior": 740,
+    "lotes": []
+   },
+   {
+    "id": "m19",
+    "codigo": "LAB-012",
+    "nome": "TEGDMA (Trietilenoglicol dimetacrilato) 500ml ou mais",
+    "grupo": "Laboratório & Pesquisa",
+    "unidade": "Unidade",
+    "prateleira": "LAB-PESQ · Reagentes",
+    "estoqueMinimo": 1,
+    "custoUnit": 520,
+    "custoAnterior": 520,
+    "lotes": []
+   },
+   {
+    "id": "m20",
+    "codigo": "LAB-013",
+    "nome": "Canforoquinona (CQ) 50g ou mais",
+    "grupo": "Laboratório & Pesquisa",
+    "unidade": "Unidade",
+    "prateleira": "LAB-PESQ · Reagentes",
+    "estoqueMinimo": 1,
+    "custoUnit": 485,
+    "custoAnterior": 485,
+    "lotes": []
+   },
+   {
+    "id": "m21",
+    "codigo": "LAB-014",
+    "nome": "EDAB (Etil-4-dimetilaminobenzoato) 100-500g",
+    "grupo": "Laboratório & Pesquisa",
+    "unidade": "Unidade",
+    "prateleira": "LAB-PESQ · Reagentes",
+    "estoqueMinimo": 1,
+    "custoUnit": 390,
+    "custoAnterior": 390,
+    "lotes": []
+   }
+  ],
+  "equipamentosClinicos": [
+   {
+    "id": "eq-1",
+    "patrimonio": "PAT-FPP-0104",
+    "nome": "Fotopolimerizador LED Valo Grand",
+    "categoria": "Equipamento Eletrônico",
+    "acessorios": "Base carregadora, 2 baterias, protetor ocular laranja",
+    "status": "emprestado"
+   },
+   {
+    "id": "eq-2",
+    "patrimonio": "PAT-FPP-0218",
+    "nome": "Localizador Apical Root ZX Mini",
+    "categoria": "Endodontia",
+    "acessorios": "Cabo de medição, 2 clips labiais, 2 suportes de lima",
+    "status": "emprestado"
+   },
+   {
+    "id": "eq-3",
+    "patrimonio": "PAT-FPP-0312",
+    "nome": "Caneta de Alta Rotação Kavo Extra Torque",
+    "categoria": "Peça de Mão",
+    "acessorios": "Saca-brocas original e estojo rígido",
+    "status": "disponivel"
+   },
+   {
+    "id": "eq-4",
+    "patrimonio": "PAT-FPP-0345",
+    "nome": "Ultrassom Piezoelétrico Schuster Sonic",
+    "categoria": "Periodontia / Profilaxia",
+    "acessorios": "Chave dinamométrica + 3 pontas G1/G2/P1",
+    "status": "disponivel"
+   },
+   {
+    "id": "eq-5",
+    "patrimonio": "PAT-FPP-0409",
+    "nome": "Motor Endodôntico X-Smart Plus",
+    "categoria": "Endodontia",
+    "acessorios": "Contra-ângulo 6:1, fonte bivolt e pedal",
+    "status": "disponivel"
+   }
+  ],
+  "emprestimosAtivos": [
+   {
+    "id": "emp-1",
+    "protocolo": "VST-2026-081",
+    "equipId": "eq-1",
+    "equipamentoNome": "Fotopolimerizador LED Valo Grand",
+    "patrimonio": "PAT-FPP-0104",
+    "aluno": "Lucas Mendes Oliveira",
+    "matricula": "20231048",
+    "box": "Clínica 01 · Box 05",
+    "retirada": "04/12/2026 08:15",
+    "statusSaida": "funcionando",
+    "obsSaida": "Feixe de luz testado no radiômetro e bateria 100%.",
+    "atendenteSaida": "Isabeli Costa de Sousa"
+   },
+   {
+    "id": "emp-2",
+    "protocolo": "VST-2026-082",
+    "equipId": "eq-2",
+    "equipamentoNome": "Localizador Apical Root ZX Mini",
+    "patrimonio": "PAT-FPP-0218",
+    "aluno": "Beatriz Nogueira Lima",
+    "matricula": "20221890",
+    "box": "Clínica 02 · Box 11",
+    "retirada": "04/12/2026 09:05",
+    "statusSaida": "funcionando",
+    "obsSaida": "Visor LCD íntegro e cabos sem mau contato.",
+    "atendenteSaida": "Isabeli Costa de Sousa"
+   }
+  ],
+  "historicoVistoriasClinicas": [
+   {
+    "id": "vst-1",
+    "protocolo": "VST-2026-080",
+    "equipamentoNome": "Caneta de Alta Rotação Kavo Extra Torque",
+    "patrimonio": "PAT-FPP-0312",
+    "solicitante": "Prof. Dr. Marcos Vinicius",
+    "matricula": "DOC-042",
+    "box": "Clínica 01 · Box 02",
+    "saidaDataHora": "04/12/2026 07:40",
+    "statusSaida": "funcionando",
+    "obsSaida": "Turbina testada na bancada, spray e rolamento sem ruído.",
+    "atendenteSaida": "Isabeli Costa de Sousa",
+    "retornoDataHora": "04/12/2026 11:20",
+    "statusRetorno": "funcionando",
+    "obsRetorno": "Devolvida íntegra, spray limpo e saca-brocas conferido.",
+    "atendenteRetorno": "Isabeli Costa de Sousa"
+   }
+  ],
+  "solicitacoes": [
+   {
+    "id": "sol-1",
+    "senha": "CLN-014",
+    "solicitante": "Lucas Mendes Oliveira",
+    "curso": "Clínica Integrada Odontológica",
+    "box": "Clínica 01 · Box 05",
+    "prioridade": "Urgente",
+    "horario": "10:12",
+    "itens": [
+     {
+      "matId": "m1",
+      "nome": "Luva de Procedimento Látex M (Cx 100)",
+      "qtd": 1
+     },
+     {
+      "matId": "m2",
+      "nome": "Anestésico Lidocaína 2% c/ Epinefrina (Cx 50)",
+      "qtd": 1
+     }
+    ]
+   },
+   {
+    "id": "sol-2",
+    "senha": "CLN-015",
+    "solicitante": "Profa. Dra. Camila Albuquerque",
+    "curso": "Endodontia & Dentística",
+    "box": "Clínica 02 · Box 03",
+    "prioridade": "Normal",
+    "horario": "10:25",
+    "itens": [
+     {
+      "matId": "m3",
+      "nome": "Resina Composta A2 Nanoparticulada (Seringa 4g)",
+      "qtd": 2
+     },
+     {
+      "matId": "m5",
+      "nome": "Ácido Fosfórico 37% Gel (Kit 3 Seringas)",
+      "qtd": 1
+     }
+    ]
+   }
+  ],
+  "kitsDocentes": [
+   {
+    "id": "kit-1",
+    "titulo": "Kit Clínica Integrada — Turno Manhã",
+    "docente": "Prof. Dr. Marcos Vinicius",
+    "setor": "Clínica Integrada Odontológica",
+    "itens": [
+     {
+      "matId": "m1",
+      "nome": "Luva de Procedimento Látex M (Cx 100)",
+      "qtd": 2
+     },
+     {
+      "matId": "m4",
+      "nome": "Máscara Tripla Descartável c/ Elástico (Cx 50)",
+      "qtd": 2
+     }
+    ]
+   },
+   {
+    "id": "kit-2",
+    "titulo": "Kit Dentística Restauradora",
+    "docente": "Profa. Dra. Camila Albuquerque",
+    "setor": "Endodontia & Dentística",
+    "itens": [
+     {
+      "matId": "m3",
+      "nome": "Resina Composta A2 Nanoparticulada (Seringa 4g)",
+      "qtd": 2
+     },
+     {
+      "matId": "m5",
+      "nome": "Ácido Fosfórico 37% Gel (Kit 3 Seringas)",
+      "qtd": 2
+     }
+    ]
+   }
+  ],
+  "historicoSaidasClinica": [
+   {
+    "id": "sc-1",
+    "dataHora": "04/12/2026 09:40",
+    "material": "Luva de Procedimento Látex M (Cx 100)",
+    "qtd": 2,
+    "destinatario": "Lucas Mendes Oliveira",
+    "curso": "Clínica Integrada Odontológica",
+    "conferidoIntegro": true
+   },
+   {
+    "id": "sc-2",
+    "dataHora": "04/12/2026 08:50",
+    "material": "Máscara Tripla Descartável c/ Elástico (Cx 50)",
+    "qtd": 1,
+    "destinatario": "Prof. Dr. Marcos Vinicius",
+    "curso": "Clínica Integrada Odontológica",
+    "conferidoIntegro": true
+   }
+  ],
+  "historicoSaidasAlmoxarifado": [
+   {
+    "id": "sa-1",
+    "dataHora": "04/12/2026 09:15",
+    "material": "Papel Toalha Interfolhado Branco (Fardo 1000 fls)",
+    "qtd": 3,
+    "responsavel": "Ana Paula Ferreira",
+    "setor": "RECEPÇÃO 2 (RECEP2)"
+   },
+   {
+    "id": "sa-2",
+    "dataHora": "04/12/2026 08:30",
+    "material": "Guardanapo de Papel Folha Simples (Pct 50)",
+    "qtd": 5,
+    "responsavel": "Isabeli Costa de Sousa",
+    "setor": "TESOURARIA / SECRETARIA"
+   }
+  ],
+  "transacoes": [
+   {
+    "id": "tr-1",
+    "tipo": "saida",
+    "dataIso": "2026-12-04",
+    "dataHoraExtenso": "04/12/2026 às 09:40",
+    "materialId": "m1",
+    "materialNome": "Luva de Procedimento Látex M (Cx 100)",
+    "qtd": 2,
+    "custoUnit": 28.9,
+    "lote": "L-2026-14A",
+    "local": "ALM-A1 · Prateleira 02",
+    "operador": "Isabeli Costa de Sousa",
+    "responsavel": "Lucas Mendes Oliveira",
+    "setor": "Clínica Integrada Odontológica",
+    "origem": "Saída Clínica (Balcão)"
+   },
+   {
+    "id": "tr-2",
+    "tipo": "saida",
+    "dataIso": "2026-12-04",
+    "dataHoraExtenso": "04/12/2026 às 09:15",
+    "materialId": "m6",
+    "materialNome": "Papel Toalha Interfolhado Branco (Fardo 1000 fls)",
+    "qtd": 3,
+    "custoUnit": 16.8,
+    "lote": "L-2026-77H",
+    "local": "DEP-02 · Corredor B",
+    "operador": "Isabeli Costa de Sousa",
+    "responsavel": "Ana Paula Ferreira",
+    "setor": "RECEPÇÃO 2 (RECEP2)",
+    "origem": "Almoxarifado Interno"
+   },
+   {
+    "id": "tr-3",
+    "tipo": "entrada",
+    "dataIso": "2026-12-04",
+    "dataHoraExtenso": "04/12/2026 às 08:10",
+    "materialId": "m4",
+    "materialNome": "Máscara Tripla Descartável c/ Elástico (Cx 50)",
+    "qtd": 30,
+    "custoUnit": 14.5,
+    "lote": "L-2026-31E",
+    "local": "ALM-A1 · Prateleira 01",
+    "operador": "Isabeli Costa de Sousa",
+    "responsavel": "Dental Cremer S.A.",
+    "setor": "Almoxarifado Central",
+    "origem": "NF-e 004871"
+   },
+   {
+    "id": "tr-4",
+    "tipo": "entrada",
+    "dataIso": "2026-12-02",
+    "dataHoraExtenso": "02/12/2026 às 14:20",
+    "materialId": "m2",
+    "materialNome": "Anestésico Lidocaína 2% c/ Epinefrina (Cx 50)",
+    "qtd": 24,
+    "custoUnit": 112.5,
+    "lote": "L-2026-08C",
+    "local": "ALM-B2 · Armário Controlado",
+    "operador": "Isabeli Costa de Sousa",
+    "responsavel": "Dental Speed Ltda",
+    "setor": "Almoxarifado Central",
+    "origem": "NF-e 004855"
+   }
+  ],
+  "cotacoes": [
+   {
+    "id": "COT-2026-016",
+    "titulo": "Insumos de Laboratório & Pesquisa Odontológica",
+    "status": "pendente",
+    "fornecedores": [
+     "Cequímica",
+     "Mercado Livre",
+     "Sigma-Aldrich / Merck",
+     "Dinâmica Química",
+     "Dental Cremer"
+    ],
+    "itens": [
+     {
+      "matId": "m8",
+      "nome": "Eppendorfs de 1,5 mL (Pct 500 un.)",
+      "qtd": 1,
+      "precos": {
+       "Cequímica": 0,
+       "Mercado Livre": 0,
+       "Sigma-Aldrich / Merck": 0,
+       "Dinâmica Química": 0,
+       "Dental Cremer": 0
+      },
+      "ganhador": ""
+     },
+     {
+      "matId": "m9",
+      "nome": "Tubos Falcon de 50 mL (Pct 50 un.)",
+      "qtd": 1,
+      "precos": {
+       "Cequímica": 0,
+       "Mercado Livre": 0,
+       "Sigma-Aldrich / Merck": 0,
+       "Dinâmica Química": 0,
+       "Dental Cremer": 0
+      },
+      "ganhador": ""
+     },
+     {
+      "matId": "m10",
+      "nome": "Papel-alumínio (1 rolo)",
+      "qtd": 1,
+      "precos": {
+       "Cequímica": 0,
+       "Mercado Livre": 0,
+       "Sigma-Aldrich / Merck": 0,
+       "Dinâmica Química": 0,
+       "Dental Cremer": 0
+      },
+      "ganhador": ""
+     },
+     {
+      "matId": "m11",
+      "nome": "Fita indicadora de pH (1 caixa)",
+      "qtd": 1,
+      "precos": {
+       "Cequímica": 0,
+       "Mercado Livre": 0,
+       "Sigma-Aldrich / Merck": 0,
+       "Dinâmica Química": 0,
+       "Dental Cremer": 0
+      },
+      "ganhador": ""
+     },
+     {
+      "matId": "m12",
+      "nome": "Sílica gel azul (1 pacote)",
+      "qtd": 1,
+      "precos": {
+       "Cequímica": 0,
+       "Mercado Livre": 0,
+       "Sigma-Aldrich / Merck": 0,
+       "Dinâmica Química": 0,
+       "Dental Cremer": 0
+      },
+      "ganhador": ""
+     },
+     {
+      "matId": "m13",
+      "nome": "Béquer de vidro de 100 mL",
+      "qtd": 3,
+      "precos": {
+       "Cequímica": 0,
+       "Mercado Livre": 0,
+       "Sigma-Aldrich / Merck": 0,
+       "Dinâmica Química": 0,
+       "Dental Cremer": 0
+      },
+      "ganhador": ""
+     },
+     {
+      "matId": "m14",
+      "nome": "Alicate de bico meia-cana (bico fino)",
+      "qtd": 1,
+      "precos": {
+       "Cequímica": 0,
+       "Mercado Livre": 0,
+       "Sigma-Aldrich / Merck": 0,
+       "Dinâmica Química": 0,
+       "Dental Cremer": 0
+      },
+      "ganhador": ""
+     },
+     {
+      "matId": "m15",
+      "nome": "Pinça clínica odontológica",
+      "qtd": 2,
+      "precos": {
+       "Cequímica": 0,
+       "Mercado Livre": 0,
+       "Sigma-Aldrich / Merck": 0,
+       "Dinâmica Química": 0,
+       "Dental Cremer": 0
+      },
+      "ganhador": ""
+     },
+     {
+      "matId": "m16",
+      "nome": "Cianoacrilato Tekbond 20 g",
+      "qtd": 2,
+      "precos": {
+       "Cequímica": 0,
+       "Mercado Livre": 0,
+       "Sigma-Aldrich / Merck": 0,
+       "Dinâmica Química": 0,
+       "Dental Cremer": 0
+      },
+      "ganhador": ""
+     },
+     {
+      "matId": "m17",
+      "nome": "Bis-GMA (Bisfenol A glicidil dimetacrilato) 400g a 1000g",
+      "qtd": 1,
+      "precos": {
+       "Cequímica": 0,
+       "Mercado Livre": 0,
+       "Sigma-Aldrich / Merck": 0,
+       "Dinâmica Química": 0,
+       "Dental Cremer": 0
+      },
+      "ganhador": ""
+     },
+     {
+      "matId": "m18",
+      "nome": "UDMA (Uretano dimetacrilato) 500g ou mais",
+      "qtd": 1,
+      "precos": {
+       "Cequímica": 0,
+       "Mercado Livre": 0,
+       "Sigma-Aldrich / Merck": 0,
+       "Dinâmica Química": 0,
+       "Dental Cremer": 0
+      },
+      "ganhador": ""
+     },
+     {
+      "matId": "m19",
+      "nome": "TEGDMA (Trietilenoglicol dimetacrilato) 500ml ou mais",
+      "qtd": 1,
+      "precos": {
+       "Cequímica": 0,
+       "Mercado Livre": 0,
+       "Sigma-Aldrich / Merck": 0,
+       "Dinâmica Química": 0,
+       "Dental Cremer": 0
+      },
+      "ganhador": ""
+     },
+     {
+      "matId": "m20",
+      "nome": "Canforoquinona (CQ) 50g ou mais",
+      "qtd": 1,
+      "precos": {
+       "Cequímica": 0,
+       "Mercado Livre": 0,
+       "Sigma-Aldrich / Merck": 0,
+       "Dinâmica Química": 0,
+       "Dental Cremer": 0
+      },
+      "ganhador": ""
+     },
+     {
+      "matId": "m21",
+      "nome": "EDAB (Etil-4-dimetilaminobenzoato) 100-500g",
+      "qtd": 1,
+      "precos": {
+       "Cequímica": 0,
+       "Mercado Livre": 0,
+       "Sigma-Aldrich / Merck": 0,
+       "Dinâmica Química": 0,
+       "Dental Cremer": 0
+      },
+      "ganhador": ""
+     }
+    ]
+   },
+   {
+    "id": "COT-2026-014",
+    "titulo": "Reposição Mensal — Clínicas Odontológicas",
+    "status": "pendente",
+    "fornecedores": [
+     "Dental Cremer",
+     "Dental Speed",
+     "Surya Dental"
+    ],
+    "itens": [
+     {
+      "matId": "m1",
+      "nome": "Luva de Procedimento Látex M (Cx 100)",
+      "qtd": 40,
+      "precos": {
+       "Dental Cremer": 0,
+       "Dental Speed": 0,
+       "Surya Dental": 0
+      },
+      "ganhador": ""
+     },
+     {
+      "matId": "m2",
+      "nome": "Anestésico Lidocaína 2% c/ Epinefrina (Cx 50)",
+      "qtd": 20,
+      "precos": {
+       "Dental Cremer": 0,
+       "Dental Speed": 0,
+       "Surya Dental": 0
+      },
+      "ganhador": ""
+     },
+     {
+      "matId": "m5",
+      "nome": "Ácido Fosfórico 37% Gel (Kit 3 Seringas)",
+      "qtd": 15,
+      "precos": {
+       "Dental Cremer": 0,
+       "Dental Speed": 0,
+       "Surya Dental": 0
+      },
+      "ganhador": ""
+     }
+    ]
+   },
+   {
+    "id": "COT-2026-011",
+    "titulo": "Material de Higienização & Copa",
+    "status": "aprovada",
+    "dataAprovacao": "02/12/2026",
+    "aprovadoPor": "Dra. Helena Vasconcelos (Direção Administrativa & Financeira)",
+    "metodoAprovacao": "Autorização Cargo Superior",
+    "obsAprovacao": "Autorizado conforme planejamento mensal.",
+    "notaLancada": true,
+    "fornecedores": [
+     "Mundial Limpeza",
+     "Tudo Office"
+    ],
+    "itens": [
+     {
+      "matId": "m6",
+      "nome": "Papel Toalha Interfolhado Branco (Fardo 1000 fls)",
+      "qtd": 25,
+      "precos": {
+       "Mundial Limpeza": 16.8,
+       "Tudo Office": 17.5
+      },
+      "ganhador": "Mundial Limpeza"
+     }
+    ]
+   }
+  ],
+  "notasLancadas": [
+   {
+    "numero": "NF-e 004871",
+    "fornecedor": "Dental Cremer S.A.",
+    "dataEntrada": "04/12/2026",
+    "valorTotal": 435
+   },
+   {
+    "numero": "NF-e 004855",
+    "fornecedor": "Dental Speed Ltda",
+    "dataEntrada": "02/12/2026",
+    "valorTotal": 2700
+   }
+  ],
+  "fornecedores": [
+   {
+    "nome": "Cequímica — Produtos Químicos & Laboratoriais",
+    "cnpj": "07.234.890/0001-12",
+    "contato": "(85) 3254-7800 · vendas@cequimica.com.br",
+    "prazo": "2 dias úteis"
+   },
+   {
+    "nome": "Mercado Livre — Compra Online / Entrega Full",
+    "cnpj": "03.007.331/0001-41",
+    "contato": "mercadolivre.com.br · Compra Garantida",
+    "prazo": "1 a 3 dias úteis"
+   },
+   {
+    "nome": "Dinâmica Química Contemporânea",
+    "cnpj": "68.210.776/0001-40",
+    "contato": "(19) 3876-9000 · vendas@dinamicaquimica.com.br",
+    "prazo": "5 dias úteis"
+   },
+   {
+    "nome": "Sigma-Aldrich / Merck Brasil",
+    "cnpj": "33.069.212/0001-84",
+    "contato": "0800-727-7373 · pedidos@merckgroup.com",
+    "prazo": "7 dias úteis"
+   },
+   {
+    "nome": "Dental Cremer S.A.",
+    "cnpj": "82.641.325/0001-18",
+    "contato": "0800-727-7565 · institucional@dentalcremer.com.br",
+    "prazo": "3 dias úteis"
+   },
+   {
+    "nome": "Dental Speed Graph",
+    "cnpj": "03.817.043/0001-52",
+    "contato": "0800-701-6870 · corporativo@dentalspeed.com.br",
+    "prazo": "3 dias úteis"
+   }
+  ],
+  "pessoasSalvas": [
+   {
+    "id": "p1",
+    "nome": "Ana Paula Ferreira",
+    "cargo": "Recepção / Atendimento"
+   },
+   {
+    "id": "p2",
+    "nome": "Prof. Dr. Marcos Vinicius",
+    "cargo": "Docente · Clínica Integrada"
+   },
+   {
+    "id": "p3",
+    "nome": "Lucas Mendes Oliveira",
+    "cargo": "Acadêmico 8º Semestre"
+   },
+   {
+    "id": "p4",
+    "nome": "Profa. Dra. Camila Albuquerque",
+    "cargo": "Docente · Pesquisa & Lab"
+   },
+   {
+    "id": "p5",
+    "nome": "Rafael Lima Santos",
+    "cargo": "Técnico CME / Esterilização"
+   }
+  ],
+  "pedidosEmprestimo": [],
+  "gastosPorCentro": [
+   {
+    "centro": "Clínica Integrada Odontológica",
+    "grupo": "Odontológico",
+    "gasto": 14850,
+    "teto": 18000
+   },
+   {
+    "centro": "Cirurgia & Implantodontia",
+    "grupo": "Odontológico",
+    "gasto": 9620,
+    "teto": 11000
+   },
+   {
+    "centro": "Endodontia & Dentística",
+    "grupo": "Odontológico",
+    "gasto": 5490,
+    "teto": 8000
+   },
+   {
+    "centro": "Laboratório & Pesquisa",
+    "grupo": "Laboratório & Pesquisa",
+    "gasto": 3180,
+    "teto": 5000
+   },
+   {
+    "centro": "Administrativo & Higienização",
+    "grupo": "Administrativo & Limpeza",
+    "gasto": 1840,
+    "teto": 3000
+   }
+  ]
+ },
+ "config": {
+  "setoresDestino": [
+   "RECEPÇÃO 2 (RECEP2)",
+   "CLÍNICA ODONTOLÓGICA 01",
+   "CLÍNICA ODONTOLÓGICA 02",
+   "ESTERILIZAÇÃO / CME",
+   "LABORATÓRIO DE PESQUISA",
+   "TESOURARIA / SECRETARIA",
+   "COORDENAÇÃO DE CLÍNICAS"
+  ],
+  "orcamentoTotalMensal": 45000,
+  "cargosSuperiores": [
+   "Direção Administrativa & Financeira",
+   "Coordenação Geral de Clínicas",
+   "Direção Acadêmica — FPP",
+   "Gerência de Compras & Suprimentos"
+  ],
+  "contadores": {},
+  "gruposMateriais": [
+   "Odontológico",
+   "Laboratório & Pesquisa",
+   "Administrativo & Limpeza"
+  ]
+ }
+}

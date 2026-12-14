@@ -104,8 +104,10 @@
     // =========================================================================
     // SEÇÃO 03: CONFIGURAÇÕES DOS MÓDULOS & ESTADO GLOBAL (STATE)
     // =========================================================================
-    const DATA_HOJE_ISO = '2026-12-04';
-    const DATA_HOJE_BR = '04/12/2026';
+    // Data de hoje tirada do relógio do computador
+    const _hoje = new Date();
+    const DATA_HOJE_ISO = `${_hoje.getFullYear()}-${String(_hoje.getMonth() + 1).padStart(2, '0')}-${String(_hoje.getDate()).padStart(2, '0')}`;
+    const DATA_HOJE_BR = `${String(_hoje.getDate()).padStart(2, '0')}/${String(_hoje.getMonth() + 1).padStart(2, '0')}/${_hoje.getFullYear()}`;
 
     const MODULOS_CONFIG = {
       central: {
@@ -114,6 +116,8 @@
         tabs: [
           { id: 'central_painel', label: 'Painel Clínico' },
           { id: 'balcao', label: 'Saída Clínica (Balcão)' },
+          { id: 'pedidos_emprestimo', label: 'Pedidos de Empréstimo' },
+          { id: 'central_inventario', label: 'Materiais (Inventário)' },
           { id: 'fila', label: 'Fila de Pedidos' },
           { id: 'kits', label: 'Kits Docentes' },
           { id: 'emprestimos', label: 'Empréstimos Ativos' }
@@ -191,6 +195,20 @@
       balcaoCheckAcessorios: false,
       balcaoCheckCiencia: false,
       balcaoObsSaida: '',
+      balcaoEquipBusca: '',
+      balcaoMatSelecionadoId: '',
+      balcaoMatQtd: 1,
+      balcaoMatModo: 'emprestimo',
+      desfazerConfirmId: '',
+
+      // Pedidos de empréstimo (a pessoa pede antes; o balcão empresta ou recusa)
+      pedidosEmprestimo: [],
+      pedNovoAberto: false,
+      pedForm: { pessoaId: '', nomeNovo: '', matricula: '', box: '', busca: '', itemTipo: '', itemId: '', qtd: 1, precisaData: '', precisaHora: '', obs: '' },
+      pedRecusarId: '',
+      pedidoEmAtendimentoId: '',
+      balcaoEmUsoBusca: '',
+      vistoriaPreAvaria: false,
       balcaoInsumoCheckIntegro: false,
       balcaoInsumoCheckCiencia: false,
       balcaoAuditoriaFiltro: 'todos',
@@ -775,6 +793,7 @@
     const STORAGE_KEY_FPP = 'fpp_portal_state_v1';
 
     function salvarEstadoLocal() {
+      if (JANELA_SO_TV) return; // a janela da TV só mostra; quem grava é o balcão
       try {
         const dadosPersistir = {
           materiais: STATE.materiais,
@@ -782,6 +801,8 @@
           fornecedores: STATE.fornecedores,
           transacoes: STATE.transacoes,
           emprestimosAtivos: STATE.emprestimosAtivos,
+          equipamentosClinicos: STATE.equipamentosClinicos,
+          pedidosEmprestimo: STATE.pedidosEmprestimo,
           historicoVistoriasClinicas: STATE.historicoVistoriasClinicas,
           historicoSaidasClinica: STATE.historicoSaidasClinica,
           historicoSaidasAlmoxarifado: STATE.historicoSaidasAlmoxarifado,
@@ -893,6 +914,18 @@
       location.reload();
     }
 
+    // Busca tolerante: ignora acentos, maiúsculas e a ordem das palavras
+    // ex.: "anestesico lido" encontra "Anestésico Lidocaína 2%"
+    function normalizarBusca(str) {
+      return String(str || '').normalize('NFD').replace(/[̀-ͯ]/g, '').toLowerCase();
+    }
+    function casaBusca(query, ...campos) {
+      const termos = normalizarBusca(query).split(/\s+/).filter(Boolean);
+      if (!termos.length) return true;
+      const alvo = normalizarBusca(campos.join(' '));
+      return termos.every(t => alvo.includes(t));
+    }
+
     function escapeHtml(str) {
       if (str === null || str === undefined) return '';
       return String(str)
@@ -979,7 +1012,8 @@
       });
     }
 
-    function showToast(msg, tipo = 'sucesso') {
+    // acao (opcional): { texto: '↩ Desfazer', onclick: "funcao('id')" } — mostra um botão no aviso
+    function showToast(msg, tipo = 'sucesso', acao = null) {
       const root = document.getElementById('toast-root');
       if (!root) return;
       const el = document.createElement('div');
@@ -989,12 +1023,14 @@
           ? 'bg-slate-900 text-white border-slate-700'
           : 'bg-emerald-700 text-white border-emerald-900';
       el.className = `pointer-events-auto px-4 py-3 rounded-xl shadow-lg border text-xs font-extrabold flex items-center justify-between gap-3 transition-opacity duration-300 ${cores}`;
-      el.innerHTML = `<span>${escapeHtml(msg)}</span><button type="button" onclick="this.parentElement.remove()" class="opacity-75 hover:opacity-100 font-black">✕</button>`;
+      el.innerHTML = `<span>${escapeHtml(msg)}</span>`
+        + (acao ? `<button type="button" onclick="${acao.onclick};this.parentElement.remove()" class="px-3 py-1.5 rounded-lg bg-white text-slate-900 hover:bg-slate-100 font-black whitespace-nowrap">${escapeHtml(acao.texto)}</button>` : '')
+        + `<button type="button" onclick="this.parentElement.remove()" class="opacity-75 hover:opacity-100 font-black">✕</button>`;
       root.appendChild(el);
       setTimeout(() => {
         el.style.opacity = '0';
         setTimeout(() => el.remove(), 300);
-      }, 3600);
+      }, acao ? 8000 : 3600);
     }
 
     // =========================================================================
@@ -1066,6 +1102,12 @@
 
     function switchTab(tabId) {
       STATE.tabAtiva = tabId;
+      // Se a aba pertence a outro módulo, muda o módulo junto (para o menu de abas ficar certo)
+      const modAtual = MODULOS_CONFIG[STATE.moduloAtivo];
+      if (!modAtual || !modAtual.tabs.some(t => t.id === tabId)) {
+        const dono = Object.keys(MODULOS_CONFIG).find(k => MODULOS_CONFIG[k].tabs.some(t => t.id === tabId));
+        if (dono) STATE.moduloAtivo = dono;
+      }
       renderApp();
     }
 
@@ -1081,14 +1123,112 @@
       renderModal();
     }
 
+    // =========================================================================
+    // MODO TV — painel para deixar na TV das clínicas (leitura de longe)
+    // =========================================================================
+    // Janela aberta só para a TV (endereço termina em #tv): apenas mostra, nunca grava dados
+    const JANELA_SO_TV = location.hash === '#tv';
+    let _tvRelogio = null;
+    let _tvAtualizar = null;
+
     function openTvMode() {
       STATE.tvModeOpen = true;
       renderTvMode();
+      iniciarTimersTv();
+      // Tela cheia de verdade (esconde barras do navegador) — ideal para a TV
+      try { if (document.documentElement.requestFullscreen && !document.fullscreenElement) document.documentElement.requestFullscreen().catch(() => {}); } catch (e) {}
+    }
+
+    // Abre o painel numa janela separada: arraste essa janela para a TV e continue usando o sistema aqui
+    function abrirTvOutraJanela() {
+      salvarEstadoLocal();
+      const url = location.href.split('#')[0] + '#tv';
+      const w = window.open(url, 'fpp_tv', 'popup,width=1280,height=720');
+      if (!w) {
+        showToast('O navegador bloqueou a janela. Permita pop-ups para este arquivo e tente de novo.', 'erro');
+        return;
+      }
+      showToast('Painel aberto em outra janela. Arraste para a TV e aperte F11 para tela cheia.', 'info');
     }
 
     function closeTvMode() {
+      if (JANELA_SO_TV) return; // na janela da TV não há sistema "por trás" para voltar
       STATE.tvModeOpen = false;
+      pararTimersTv();
       renderTvMode();
+      try { if (document.fullscreenElement && document.exitFullscreen) document.exitFullscreen().catch(() => {}); } catch (e) {}
+    }
+
+    function telaCheiaTv() {
+      try {
+        if (document.fullscreenElement) document.exitFullscreen();
+        else document.documentElement.requestFullscreen();
+      } catch (e) {}
+    }
+
+    function iniciarTimersTv() {
+      pararTimersTv();
+      _tvRelogio = setInterval(atualizarRelogioTv, 1000);
+      _tvAtualizar = setInterval(() => { if (STATE.tvModeOpen) renderTvMode(); }, 30000);
+    }
+
+    function pararTimersTv() {
+      clearInterval(_tvRelogio);
+      clearInterval(_tvAtualizar);
+    }
+
+    function atualizarRelogioTv() {
+      const el = document.getElementById('tv-relogio');
+      if (!el) return;
+      const d = new Date();
+      el.textContent = `${String(d.getHours()).padStart(2, '0')}:${String(d.getMinutes()).padStart(2, '0')}`;
+      const seg = document.getElementById('tv-segundos');
+      if (seg) seg.textContent = String(d.getSeconds()).padStart(2, '0');
+    }
+
+    // Se sair da tela cheia pelo Esc do navegador, fecha o Modo TV junto (só na janela principal)
+    document.addEventListener('fullscreenchange', () => {
+      if (!document.fullscreenElement && STATE.tvModeOpen && !JANELA_SO_TV) closeTvMode();
+    });
+
+    // Janela da TV: quando o balcão grava algo, recarrega os dados e redesenha na hora
+    window.addEventListener('storage', (ev) => {
+      if (!JANELA_SO_TV || ev.key !== STORAGE_KEY_FPP) return;
+      carregarEstadoLocal();
+      renderTvMode();
+    });
+
+    // "Lucas Mendes Oliveira" -> "Lucas O." ; "Prof. Dr. Marcos Vinicius" -> "Prof. Marcos V."
+    function nomeCurtoTv(nome) {
+      const partes = String(nome || '').trim().split(/\s+/).filter(Boolean);
+      const titulos = /^(prof|profa|dr|dra)\.?$/i;
+      const titulo = partes.find(p => titulos.test(p) && /^prof/i.test(p));
+      const nomes = partes.filter(p => !titulos.test(p));
+      if (!nomes.length) return nome || '';
+      const primeiro = nomes[0];
+      const ultimo = nomes.length > 1 ? ` ${nomes[nomes.length - 1][0].toUpperCase()}.` : '';
+      return `${titulo ? titulo.replace(/\.?$/, '.') + ' ' : ''}${primeiro}${ultimo}`;
+    }
+
+    // "10/12/2026 13:46" -> Date
+    function dataDeRetirada(txt) {
+      const m = String(txt || '').match(/(\d{2})\/(\d{2})\/(\d{4})\s+(\d{2}):(\d{2})/);
+      if (!m) return null;
+      return new Date(+m[3], +m[2] - 1, +m[1], +m[4], +m[5]);
+    }
+
+    function tempoDesdeTv(txt) {
+      const d = dataDeRetirada(txt);
+      if (!d) return { texto: '', atrasado: false, minutos: 0 };
+      const min = Math.max(0, Math.round((Date.now() - d.getTime()) / 60000));
+      const outroDia = d.toDateString() !== new Date().toDateString();
+      let texto;
+      if (outroDia) {
+        const dias = Math.max(1, Math.round((new Date().setHours(0, 0, 0, 0) - new Date(d).setHours(0, 0, 0, 0)) / 86400000));
+        texto = dias === 1 ? 'desde ontem' : `há ${dias} dias`;
+      } else if (min < 60) texto = `há ${min} min`;
+      else texto = `há ${Math.floor(min / 60)}h${String(min % 60).padStart(2, '0')}`;
+      return { texto, atrasado: outroDia, minutos: min };
     }
 
     function renderTvMode() {
@@ -1098,41 +1238,131 @@
         root.innerHTML = '';
         return;
       }
+
+      const agora = new Date();
+      const diasSemana = ['domingo', 'segunda-feira', 'terça-feira', 'quarta-feira', 'quinta-feira', 'sexta-feira', 'sábado'];
+      const meses = ['janeiro', 'fevereiro', 'março', 'abril', 'maio', 'junho', 'julho', 'agosto', 'setembro', 'outubro', 'novembro', 'dezembro'];
+      const dataExtenso = `${diasSemana[agora.getDay()]}, ${agora.getDate()} de ${meses[agora.getMonth()]}`;
+      const hh = String(agora.getHours()).padStart(2, '0'), mi = String(agora.getMinutes()).padStart(2, '0'), ss = String(agora.getSeconds()).padStart(2, '0');
+
+      const equips = STATE.equipamentosClinicos;
+      const disponiveis = equips.filter(e => e.status === 'disponivel').length;
+      const emUso = STATE.emprestimosAtivos.map(e => ({ ...e, tempo: tempoDesdeTv(e.retirada) }))
+        .sort((a, b) => (b.tempo.atrasado - a.tempo.atrasado) || (b.tempo.minutos - a.tempo.minutos));
+      const atrasados = emUso.filter(e => e.tempo.atrasado).length;
+      const pedidos = pedidosEsperando();
+      const fila = STATE.solicitacoes;
+
+      const tile = (valor, rotulo, cor) => `
+        <div class="rounded-2xl bg-slate-900 border border-slate-800 px-6 py-4">
+          <div class="text-5xl font-black leading-none ${cor}">${valor}</div>
+          <div class="mt-2 text-base font-bold text-slate-400">${rotulo}</div>
+        </div>`;
+
+      const statusEquip = e => {
+        if (e.status === 'disponivel') return `<span class="w-4 h-4 rounded-full bg-emerald-400 flex-shrink-0"></span><span class="font-black text-emerald-400">DISPONÍVEL</span>`;
+        if (e.status === 'manutencao') return `<span class="w-4 h-4 rounded-full bg-amber-400 flex-shrink-0"></span><span class="font-black text-amber-400">MANUTENÇÃO</span>`;
+        const emp = STATE.emprestimosAtivos.find(x => x.equipId === e.id || x.patrimonio === e.patrimonio);
+        return `<span class="w-4 h-4 rounded-full bg-indigo-400 flex-shrink-0"></span><span class="font-black text-indigo-300">EM USO${emp && emp.box ? ' · ' + escapeHtml(emp.box) : ''}</span>`;
+      };
+
+      const MAX = 7;
+      const mais = (lista) => lista.length > MAX ? `<div class="text-center text-slate-500 text-lg font-bold pt-1">+ ${lista.length - MAX} outros</div>` : '';
+
       root.innerHTML = `
-        <div class="fixed inset-0 z-[80] bg-slate-950 text-white p-6 sm:p-10 flex flex-col justify-between overflow-y-auto">
-          <div class="flex flex-wrap items-center justify-between gap-4 border-b border-slate-800 pb-6">
+        <div class="fixed inset-0 z-[80] bg-slate-950 text-white flex flex-col overflow-hidden select-none">
+          <div class="h-2 bg-gradient-to-r from-[#530419] via-[#8b0a31] to-[#530419] flex-shrink-0"></div>
+
+          <header class="flex items-center justify-between gap-6 px-10 pt-6 pb-4 flex-shrink-0">
             <div>
-              <div class="text-xs font-extrabold uppercase tracking-widest text-amber-400">Faculdade Paulo Picanço · Painel Clínico Ao Vivo</div>
-              <h1 class="text-2xl sm:text-3xl font-black mt-1">Central de Distribuição — Chamada de Pedidos</h1>
+              <div class="text-sm font-black uppercase tracking-[0.25em] text-rose-300/80">Faculdade Paulo Picanço</div>
+              <h1 class="text-4xl font-black mt-1">Central de Distribuição</h1>
             </div>
-            <button type="button" onclick="closeTvMode()" class="px-4 py-2 rounded-xl bg-white/10 hover:bg-white/20 text-xs font-extrabold">✕ Sair do Modo TV</button>
-          </div>
+            <div class="text-right">
+              <div class="font-black leading-none tabular-nums"><span id="tv-relogio" class="text-6xl">${hh}:${mi}</span><span id="tv-segundos" class="text-2xl text-slate-500 ml-1">${ss}</span></div>
+              <div class="text-lg font-bold text-slate-400 mt-1 capitalize">${dataExtenso}</div>
+            </div>
+          </header>
 
-          <div class="grid grid-cols-1 lg:grid-cols-2 gap-8 my-8 flex-1">
-            <div class="rounded-2xl bg-slate-900 border border-slate-800 p-6 space-y-4">
-              <h2 class="text-lg font-black text-amber-400">🦷 Pedidos em Separação (${STATE.solicitacoes.length})</h2>
-              ${STATE.solicitacoes.map(s => `
-                <div class="p-4 rounded-xl bg-slate-800/80 border border-slate-700 flex items-center justify-between">
-                  <div>
-                    <span class="px-3 py-1 rounded-lg bg-amber-400 text-slate-950 font-mono font-black text-sm">${escapeHtml(s.senha)}</span>
-                    <span class="ml-3 text-lg font-extrabold">${escapeHtml(s.solicitante)}</span>
-                    <div class="text-sm text-slate-400 mt-1">${escapeHtml(s.box)}</div>
+          <section class="grid grid-cols-4 gap-5 px-10 flex-shrink-0">
+            ${tile(`${disponiveis}<span class="text-2xl text-slate-500">/${equips.length}</span>`, 'Equipamentos disponíveis', 'text-emerald-400')}
+            ${tile(emUso.length, 'Itens emprestados', 'text-indigo-300')}
+            ${tile(pedidos.length + fila.length, 'Pedidos aguardando', 'text-amber-300')}
+            ${tile(atrasados, 'Devoluções atrasadas', atrasados ? 'text-rose-400' : 'text-slate-500')}
+          </section>
+
+          <main class="grid grid-cols-3 gap-5 px-10 py-5 flex-1 min-h-0">
+            <div class="rounded-2xl bg-slate-900 border border-slate-800 p-5 flex flex-col min-h-0">
+              <h2 class="text-2xl font-black mb-4">🔌 Equipamentos agora</h2>
+              <div class="space-y-2.5 overflow-hidden">
+                ${equips.slice(0, MAX + 1).map(e => `
+                  <div class="p-3.5 rounded-xl bg-slate-800/70 border border-slate-700/60">
+                    <div class="text-xl font-extrabold leading-tight truncate">${escapeHtml(e.nome)}</div>
+                    <div class="mt-1.5 flex items-center gap-2 text-base">${statusEquip(e)}</div>
                   </div>
-                  <span class="text-xs font-bold text-slate-400">${escapeHtml(s.horario)}</span>
-                </div>
-              `).join('') || '<div class="text-slate-500 text-sm">Nenhum pedido pendente.</div>'}
+                `).join('') || '<div class="text-slate-500 text-xl">Nenhum equipamento cadastrado.</div>'}
+                ${equips.length > MAX + 1 ? `<div class="text-center text-slate-500 text-lg font-bold">+ ${equips.length - MAX - 1} outros</div>` : ''}
+              </div>
             </div>
 
-            <div class="rounded-2xl bg-slate-900 border border-slate-800 p-6 space-y-4">
-              <h2 class="text-lg font-black text-emerald-400">🔌 Equipamentos em Atendimento (${STATE.emprestimosAtivos.length})</h2>
-              ${STATE.emprestimosAtivos.map(e => `
-                <div class="p-4 rounded-xl bg-slate-800/80 border border-slate-700">
-                  <div class="text-base font-extrabold">${escapeHtml(e.equipamentoNome)} <span class="text-indigo-400 font-mono text-xs">(${escapeHtml(e.patrimonio)})</span></div>
-                  <div class="text-sm text-slate-400 mt-1">${escapeHtml(e.aluno)} · ${escapeHtml(e.box)}</div>
-                </div>
-              `).join('') || '<div class="text-slate-500 text-sm">Todos os equipamentos na central.</div>'}
+            <div class="rounded-2xl bg-slate-900 border border-slate-800 p-5 flex flex-col min-h-0">
+              <h2 class="text-2xl font-black mb-4">↩ Aguardando devolução</h2>
+              <div class="space-y-2.5 overflow-hidden">
+                ${emUso.slice(0, MAX).map(e => `
+                  <div class="p-3.5 rounded-xl border ${e.tempo.atrasado ? 'bg-rose-950/60 border-rose-700' : 'bg-slate-800/70 border-slate-700/60'}">
+                    <div class="flex items-start justify-between gap-3">
+                      <div class="min-w-0">
+                        <div class="text-xl font-extrabold leading-tight truncate">${escapeHtml(e.equipamentoNome)}</div>
+                        <div class="text-base text-slate-300 mt-1">${escapeHtml(nomeCurtoTv(e.aluno))}${e.box ? ' · ' + escapeHtml(e.box) : ''}</div>
+                      </div>
+                      <span class="text-base font-black whitespace-nowrap ${e.tempo.atrasado ? 'text-rose-300' : 'text-slate-400'}">${e.tempo.atrasado ? '⚠️ ' : ''}${escapeHtml(e.tempo.texto)}</span>
+                    </div>
+                  </div>
+                `).join('') || '<div class="text-slate-500 text-xl">Tudo devolvido. 👏</div>'}
+                ${mais(emUso)}
+              </div>
             </div>
-          </div>
+
+            <div class="rounded-2xl bg-slate-900 border border-slate-800 p-5 flex flex-col min-h-0">
+              <h2 class="text-2xl font-black mb-4">📋 Pedidos</h2>
+              <div class="space-y-2.5 overflow-hidden">
+                ${fila.slice(0, 3).map(s => `
+                  <div class="p-3.5 rounded-xl bg-amber-400/10 border border-amber-400/40 flex items-center gap-3">
+                    <span class="px-3 py-1.5 rounded-lg bg-amber-400 text-slate-950 font-mono font-black text-xl">${escapeHtml(s.senha)}</span>
+                    <div class="min-w-0">
+                      <div class="text-xl font-extrabold truncate">${escapeHtml(nomeCurtoTv(s.solicitante))}</div>
+                      <div class="text-base text-amber-200/80">Em separação · ${escapeHtml(s.box)}</div>
+                    </div>
+                  </div>
+                `).join('')}
+                ${pedidos.slice(0, Math.max(0, MAX - Math.min(3, fila.length))).map(p => {
+                  const d = diasEntre(DATA_HOJE_ISO, p.precisaData);
+                  const quando = d < 0 ? `<span class="text-rose-300">atrasado</span>` : d === 0 ? `hoje${p.precisaHora ? ' ' + escapeHtml(p.precisaHora) : ''}` : d === 1 ? 'amanhã' : `em ${d} dias`;
+                  return `
+                    <div class="p-3.5 rounded-xl bg-slate-800/70 border border-slate-700/60">
+                      <div class="flex items-start justify-between gap-3">
+                        <div class="min-w-0">
+                          <div class="text-xl font-extrabold leading-tight truncate">${escapeHtml(p.itemNome)}</div>
+                          <div class="text-base text-slate-300 mt-1">${escapeHtml(nomeCurtoTv(p.solicitante))}</div>
+                        </div>
+                        <span class="text-base font-black whitespace-nowrap text-amber-300">${quando}</span>
+                      </div>
+                    </div>`;
+                }).join('')}
+                ${!fila.length && !pedidos.length ? '<div class="text-slate-500 text-xl">Nenhum pedido aguardando.</div>' : ''}
+                ${(pedidos.length + Math.min(3, fila.length)) > MAX ? `<div class="text-center text-slate-500 text-lg font-bold">+ mais pedidos no balcão</div>` : ''}
+              </div>
+            </div>
+          </main>
+
+          <footer class="flex items-center justify-between gap-4 px-10 py-3 bg-slate-900 border-t border-slate-800 flex-shrink-0">
+            <div class="text-lg font-bold text-slate-300">🦷 Terminou o atendimento? <span class="text-white">Devolva o equipamento no balcão</span> para liberar para o próximo colega.</div>
+            <div class="flex items-center gap-3">
+              <span class="text-sm text-slate-500">Atualizado às ${hh}:${mi}</span>
+              <button type="button" onclick="telaCheiaTv()" class="px-3 py-1.5 rounded-lg bg-white/5 hover:bg-white/15 text-xs font-bold text-slate-400">⛶ Tela cheia</button>
+              ${JANELA_SO_TV ? '' : `<button type="button" onclick="closeTvMode()" class="px-3 py-1.5 rounded-lg bg-white/5 hover:bg-white/15 text-xs font-bold text-slate-400">✕ Sair (Esc)</button>`}
+            </div>
+          </footer>
         </div>
       `;
     }
@@ -1140,6 +1370,78 @@
     function abrirPaletaCmdK() {
       STATE.cmdkQuery = '';
       abrirModal('cmdk');
+      setTimeout(() => { const i = document.getElementById('cmdk-input'); if (i) i.focus(); }, 20);
+    }
+
+    const ATALHOS_CMDK = [
+      { acao: 'tab', param: 'balcao', texto: '🛡️ Saída Clínica (Balcão)' },
+      { acao: 'tab', param: 'central_inventario', texto: '📦 Materiais (Inventário) — Central de Distribuição' },
+      { acao: 'tab', param: 'est_inventario', texto: '📦 Inventário & Cadastro de Materiais — Almoxarifado' },
+      { acao: 'tab', param: 'est_saida', texto: '📤 Saída / Transferência do Almoxarifado' },
+      { acao: 'tab', param: 'est_transacoes', texto: '🔄 Histórico de Transações (Entradas & Saídas)' },
+      { acao: 'tab', param: 'emprestimos', texto: '🔒 Empréstimos Ativos' },
+      { acao: 'tab', param: 'fin_mapa', texto: '📊 Mapa Comparativo de Cotações' },
+      { acao: 'relatorio', param: '', texto: '📄 Puxar Relatório de Saídas (PDF / Excel)' },
+      { acao: 'entrada', param: '', texto: '📥 Registrar Nova Entrada de Material' },
+      { acao: 'tv', param: '', texto: '📺 Abrir Modo TV (Clínicas)' }
+    ];
+
+    function resultadosCmdKHtml() {
+      const q = STATE.cmdkQuery || '';
+      const mats = q.trim() ? STATE.materiais.filter(m => casaBusca(q, m.nome, m.codigo, m.prateleira, m.grupo)).slice(0, 12) : [];
+      const equips = q.trim() ? STATE.equipamentosClinicos.filter(e => casaBusca(q, e.nome, e.patrimonio, e.categoria)).slice(0, 6) : [];
+      const atalhos = ATALHOS_CMDK.filter(a => casaBusca(q, a.texto));
+      const rotuloStatus = { disponivel: '✅ Disponível', emprestado: '🔒 Emprestado', manutencao: '🔧 Manutenção' };
+      let html = '';
+      if (mats.length) {
+        html += `<div class="px-1 pt-1 text-[10px] font-black uppercase text-slate-400">Materiais no inventário</div>`;
+        html += mats.map(m => {
+          const saldo = getSaldoTotal(m);
+          return `<button type="button" onclick="abrirMaterialNoInventario('${m.id}')" class="w-full p-2.5 rounded-xl hover:bg-slate-100 text-left flex items-center justify-between gap-3">
+            <span class="min-w-0"><span class="font-mono text-[10px] text-slate-500">${escapeHtml(m.codigo)}</span> <strong class="text-slate-900">${escapeHtml(m.nome)}</strong><br/><span class="text-[11px] text-slate-500">${escapeHtml(m.prateleira)}</span></span>
+            <span class="px-2 py-0.5 rounded-full text-[11px] font-black whitespace-nowrap ${saldo <= m.estoqueMinimo ? 'bg-rose-100 text-rose-800' : 'bg-emerald-100 text-emerald-800'}">${saldo} ${escapeHtml(m.unidade)}</span>
+          </button>`;
+        }).join('');
+      }
+      if (equips.length) {
+        html += `<div class="px-1 pt-2 text-[10px] font-black uppercase text-slate-400">Equipamentos</div>`;
+        html += equips.map(e => `<button type="button" onclick="executarCmdK('tab','balcao')" class="w-full p-2.5 rounded-xl hover:bg-slate-100 text-left flex items-center justify-between gap-3">
+            <span><span class="font-mono text-[10px] text-slate-500">${escapeHtml(e.patrimonio)}</span> <strong class="text-slate-900">${escapeHtml(e.nome)}</strong></span>
+            <span class="text-[11px] font-bold whitespace-nowrap">${rotuloStatus[e.status] || escapeHtml(e.status)}</span>
+          </button>`).join('');
+      }
+      if (atalhos.length) {
+        html += `<div class="px-1 pt-2 text-[10px] font-black uppercase text-slate-400">Ir para</div>`;
+        html += atalhos.map(a => `<button type="button" onclick="executarCmdK('${a.acao}','${a.param}')" class="w-full p-2.5 rounded-xl hover:bg-slate-100 text-left font-extrabold">${a.texto}</button>`).join('');
+      }
+      if (!html) html = `<div class="p-6 text-center text-slate-500">Nada encontrado para "<strong>${escapeHtml(q)}</strong>".</div>`;
+      return html;
+    }
+
+    function atualizarCmdK(val) {
+      STATE.cmdkQuery = val;
+      const box = document.getElementById('cmdk-resultados');
+      if (box) box.innerHTML = resultadosCmdKHtml();
+    }
+
+    function enterCmdK() {
+      const primeiro = document.querySelector('#cmdk-resultados button');
+      if (primeiro) primeiro.click();
+    }
+
+    function abrirMaterialNoInventario(matId) {
+      const m = STATE.materiais.find(x => x.id === matId);
+      fecharModal();
+      if (!m) return;
+      if (STATE.moduloAtivo === 'central') {
+        STATE.tabAtiva = 'central_inventario';
+      } else {
+        STATE.moduloAtivo = 'estoque';
+        STATE.tabAtiva = 'est_inventario';
+      }
+      STATE.invGrupo = 'Todos';
+      STATE.invQuery = m.codigo;
+      renderApp();
     }
 
     function executarCmdK(acao, param) {
@@ -1606,10 +1908,6 @@
         showToast('Saída bloqueada: produto com defeito deve ir para manutenção.', 'erro');
         return;
       }
-      if (!STATE.balcaoCheckTestado || !STATE.balcaoCheckAcessorios || !STATE.balcaoCheckCiencia) {
-        showToast('Marque os 3 itens obrigatórios do checklist antes de liberar!', 'erro');
-        return;
-      }
       if (STATE.balcaoSaidaStatus === 'ressalva' && !(STATE.balcaoObsSaida || '').trim()) {
         showToast('Descreva a ressalva observada antes de liberar.', 'erro');
         return;
@@ -1623,6 +1921,12 @@
       const sol = STATE.solicitacoes.find(s => s.id === STATE.balcaoDestinatarioId);
       const solicitante = pessoa ? pessoa.nome : (sol ? sol.solicitante : 'Solicitante Clínico');
       const protocolo = 'VST-2026-' + String(83 + STATE.historicoVistoriasClinicas.length + STATE.emprestimosAtivos.length).padStart(3, '0');
+
+      // Memoriza matrícula e box do solicitante para preencher sozinho na próxima vez
+      if (pessoa) {
+        pessoa.matricula = STATE.balcaoMatricula.trim();
+        pessoa.box = STATE.balcaoBox.trim();
+      }
 
       equip.status = 'emprestado';
       STATE.emprestimosAtivos.unshift({
@@ -1639,15 +1943,545 @@
         obsSaida: (STATE.balcaoObsSaida || '').trim() || 'Testado no balcão e liberado 100% operacional.',
         atendenteSaida: STATE.operadorAtual
       });
+      concluirPedidoEmAtendimento(STATE.emprestimosAtivos[0]);
 
       STATE.balcaoCheckTestado = false;
       STATE.balcaoCheckAcessorios = false;
       STATE.balcaoCheckCiencia = false;
       STATE.balcaoObsSaida = '';
       STATE.balcaoSaidaStatus = 'funcionando';
+      STATE.balcaoEquipBusca = '';
+      STATE.balcaoEquipSelecionadoId = '';
 
       renderApp();
-      showToast(`Protocolo ${protocolo} gerado! Equipamento liberado funcionando.`);
+      showToast(`✅ ${equip.nome} liberado para ${solicitante} (${protocolo}).`, 'sucesso',
+        { texto: '↩ Desfazer', onclick: `cancelarEmprestimo('${STATE.emprestimosAtivos[0].id}')` });
+    }
+
+    // ---- Atalhos do balcão (1 atendente) ----
+    function selecionarSolicitanteBalcao(id) {
+      STATE.balcaoDestinatarioId = id;
+      const pessoa = STATE.pessoasSalvas.find(p => p.id === id);
+      STATE.balcaoMatricula = (pessoa && pessoa.matricula) || '';
+      STATE.balcaoBox = (pessoa && pessoa.box) || '';
+      renderApp();
+      const alvo = document.getElementById(STATE.balcaoMatricula ? 'balcao-equip-busca' : 'balcao-matricula');
+      if (alvo) alvo.focus();
+    }
+
+    function equipFiltradosBalcao() {
+      return STATE.equipamentosClinicos.filter(e => e.status === 'disponivel' &&
+        casaBusca(STATE.balcaoEquipBusca, e.patrimonio, e.nome, e.categoria));
+    }
+
+    // Materiais do inventário só aparecem quando a pessoa digita algo (a lista é grande)
+    function matFiltradosBalcao() {
+      if (!(STATE.balcaoEquipBusca || '').trim()) return [];
+      return STATE.materiais.filter(m => casaBusca(STATE.balcaoEquipBusca, m.nome, m.codigo, m.prateleira, m.grupo)).slice(0, 30);
+    }
+
+    function selecionarEquipBalcao(id) {
+      STATE.balcaoEquipSelecionadoId = id;
+      STATE.balcaoMatSelecionadoId = '';
+      renderApp();
+    }
+
+    // Devolve quantidade ao estoque (no lote de origem, se ainda existir)
+    function devolverAoEstoque(mat, qtd, lote) {
+      const l = mat.lotes.find(x => x.lote === lote);
+      if (l) l.qtd = (Number(l.qtd) || 0) + qtd;
+      else mat.lotes.push({ lote: lote || 'L-DEVOLUCAO', validade: '2099-12-31', qtd });
+    }
+
+    function desfazerSaidaMaterial(histId) {
+      const idx = STATE.historicoSaidasClinica.findIndex(h => h.id === histId);
+      if (idx === -1) return;
+      const h = STATE.historicoSaidasClinica[idx];
+      // acha a transação: pelo id guardado, ou (registros antigos) pela mais recente igual
+      let tIdx = h.transacaoId ? STATE.transacoes.findIndex(t => t.id === h.transacaoId) : -1;
+      if (tIdx === -1) tIdx = STATE.transacoes.findIndex(t => t.tipo === 'saida' && t.materialNome === h.material && Number(t.qtd) === Number(h.qtd));
+      const t = tIdx >= 0 ? STATE.transacoes[tIdx] : null;
+      const mat = STATE.materiais.find(m => m.id === (h.materialId || (t && t.materialId))) || STATE.materiais.find(m => m.nome === h.material);
+      if (!mat) { showToast('Material não encontrado no inventário.', 'erro'); return; }
+      devolverAoEstoque(mat, Number(h.qtd) || 0, t ? t.lote : '');
+      if (tIdx >= 0) STATE.transacoes.splice(tIdx, 1);
+      STATE.historicoSaidasClinica.splice(idx, 1);
+      STATE.desfazerConfirmId = '';
+      renderApp();
+      showToast(`↩ Desfeito: ${h.qtd} ${mat.unidade} de ${mat.nome} voltou ao estoque (saldo: ${getSaldoTotal(mat)}).`, 'info');
+    }
+
+    // =========================================================================
+    // PEDIDOS DE EMPRÉSTIMO — a pessoa pede antes, o balcão empresta ou recusa
+    // =========================================================================
+    function pedidosEsperando() {
+      return STATE.pedidosEmprestimo
+        .filter(p => p.status === 'esperando')
+        .sort((a, b) => `${a.precisaData} ${a.precisaHora}`.localeCompare(`${b.precisaData} ${b.precisaHora}`));
+    }
+
+    function diasEntre(isoA, isoB) {
+      const a = new Date(isoA + 'T00:00:00'), b = new Date(isoB + 'T00:00:00');
+      return Math.round((b - a) / 86400000);
+    }
+
+    function prazoPedidoHtml(p) {
+      const d = diasEntre(DATA_HOJE_ISO, p.precisaData);
+      const hora = p.precisaHora ? ` às ${escapeHtml(p.precisaHora)}` : '';
+      if (d < 0) return `<span class="px-2 py-0.5 rounded-full bg-rose-100 text-rose-800 font-black text-[10px]">⏰ atrasado há ${-d} dia${d === -1 ? '' : 's'}</span>`;
+      if (d === 0) return `<span class="px-2 py-0.5 rounded-full bg-amber-100 text-amber-900 font-black text-[10px]">📅 para hoje${hora}</span>`;
+      if (d === 1) return `<span class="px-2 py-0.5 rounded-full bg-sky-100 text-sky-900 font-black text-[10px]">📅 amanhã${hora}</span>`;
+      return `<span class="px-2 py-0.5 rounded-full bg-slate-100 text-slate-700 font-black text-[10px]">📅 em ${d} dias (${p.precisaData.split('-').reverse().join('/')})</span>`;
+    }
+
+    // Verifica se dá para atender agora
+    function disponibilidadePedido(p) {
+      if (p.itemTipo === 'equip') {
+        const eq = STATE.equipamentosClinicos.find(e => e.id === p.itemId);
+        if (!eq) return { ok: false, texto: 'Equipamento não existe mais no cadastro' };
+        if (eq.status === 'disponivel') return { ok: true, texto: 'Disponível agora' };
+        if (eq.status === 'emprestado') {
+          const emp = STATE.emprestimosAtivos.find(x => x.equipId === eq.id || x.patrimonio === eq.patrimonio);
+          return { ok: false, texto: `Emprestado${emp ? ' com ' + emp.aluno : ''}` };
+        }
+        return { ok: false, texto: 'Em manutenção' };
+      }
+      const mat = STATE.materiais.find(m => m.id === p.itemId);
+      if (!mat) return { ok: false, texto: 'Material não existe mais no inventário' };
+      const saldo = getSaldoTotal(mat);
+      return saldo >= p.qtd
+        ? { ok: true, texto: `Disponível (saldo ${saldo} ${mat.unidade})` }
+        : { ok: false, texto: `Saldo insuficiente (tem ${saldo} ${mat.unidade})` };
+    }
+
+    // Chamado quando um empréstimo é criado: se veio de um pedido, marca o pedido como atendido
+    function concluirPedidoEmAtendimento(emp) {
+      const ped = STATE.pedidosEmprestimo.find(p => p.id === STATE.pedidoEmAtendimentoId && p.status === 'esperando');
+      STATE.pedidoEmAtendimentoId = '';
+      if (!ped || !emp) return;
+      const mesmoItem = ped.itemTipo === 'equip' ? emp.equipId === ped.itemId : emp.materialId === ped.itemId;
+      if (!mesmoItem || emp.aluno !== ped.solicitante) return;
+      ped.status = 'atendido';
+      ped.empId = emp.id;
+      ped.resolvidoEm = `${DATA_HOJE_BR} ${getHoraAtual()}`;
+      ped.atendente = STATE.operadorAtual;
+      emp.pedidoId = ped.id;
+    }
+
+    function abrirNovoPedido() {
+      STATE.pedForm = { pessoaId: '', nomeNovo: '', matricula: '', box: '', busca: '', itemTipo: '', itemId: '', qtd: 1, precisaData: DATA_HOJE_ISO, precisaHora: '', obs: '' };
+      STATE.pedNovoAberto = true;
+      renderApp();
+    }
+
+    function pedSelecionarPessoa(id) {
+      STATE.pedForm.pessoaId = id;
+      const p = STATE.pessoasSalvas.find(x => x.id === id);
+      if (p) {
+        STATE.pedForm.matricula = p.matricula || STATE.pedForm.matricula;
+        STATE.pedForm.box = p.box || STATE.pedForm.box;
+      }
+      renderApp();
+    }
+
+    function pedItensFiltrados() {
+      const q = STATE.pedForm.busca || '';
+      if (!q.trim()) return [];
+      const equips = STATE.equipamentosClinicos.filter(e => casaBusca(q, e.nome, e.patrimonio, e.categoria))
+        .map(e => ({ tipo: 'equip', id: e.id, codigo: e.patrimonio, nome: e.nome, info: e.status === 'disponivel' ? '✅ disponível' : e.status === 'emprestado' ? '🔒 emprestado' : '🔧 manutenção' }));
+      const mats = STATE.materiais.filter(m => casaBusca(q, m.nome, m.codigo, m.prateleira))
+        .map(m => ({ tipo: 'mat', id: m.id, codigo: m.codigo, nome: m.nome, info: `saldo ${getSaldoTotal(m)} ${m.unidade}` }));
+      return [...equips, ...mats].slice(0, 12);
+    }
+
+    function pedResultadosHtml() {
+      const lista = pedItensFiltrados();
+      if (!(STATE.pedForm.busca || '').trim()) return '';
+      if (!lista.length) return `<div class="p-3 text-center text-slate-500">Nada encontrado.</div>`;
+      return lista.map(i => `
+        <button type="button" onclick="pedEscolherItem('${i.tipo}','${i.id}')" class="w-full p-2 rounded-lg hover:bg-slate-100 text-left flex items-center justify-between gap-2">
+          <span><span class="font-mono text-[10px] text-slate-500">${escapeHtml(i.codigo)}</span> <strong>${escapeHtml(i.nome)}</strong> <span class="text-[10px] text-slate-400">${i.tipo === 'equip' ? '🔌 equipamento' : '📦 material'}</span></span>
+          <span class="text-[11px] text-slate-500 whitespace-nowrap">${escapeHtml(i.info)}</span>
+        </button>`).join('');
+    }
+
+    function pedFiltrar(val) {
+      STATE.pedForm.busca = val;
+      const box = document.getElementById('ped-resultados');
+      if (box) box.innerHTML = pedResultadosHtml();
+    }
+
+    function pedEscolherItem(tipo, id) {
+      STATE.pedForm.itemTipo = tipo;
+      STATE.pedForm.itemId = id;
+      STATE.pedForm.busca = '';
+      STATE.pedForm.qtd = 1;
+      renderApp();
+    }
+
+    function salvarPedidoEmprestimo() {
+      const f = STATE.pedForm;
+      let pessoa = STATE.pessoasSalvas.find(p => p.id === f.pessoaId);
+      const nomeNovo = (f.nomeNovo || '').trim();
+      if (!pessoa && nomeNovo) {
+        // nome novo: já salva na lista de nomes para as próximas vezes
+        pessoa = { id: 'p-' + Date.now(), nome: nomeNovo, cargo: 'Acadêmico / Colaborador' };
+        STATE.pessoasSalvas.push(pessoa);
+      }
+      if (!pessoa) { showToast('Escolha quem está pedindo (ou digite um nome novo).', 'erro'); return; }
+      if (!f.itemId) { showToast('Escolha o equipamento ou material pedido.', 'erro'); return; }
+      if (!f.precisaData) { showToast('Informe para quando precisa.', 'erro'); return; }
+
+      const item = f.itemTipo === 'equip'
+        ? STATE.equipamentosClinicos.find(e => e.id === f.itemId)
+        : STATE.materiais.find(m => m.id === f.itemId);
+      if (!item) { showToast('Item não encontrado.', 'erro'); return; }
+
+      if ((f.matricula || '').trim()) pessoa.matricula = f.matricula.trim();
+      if ((f.box || '').trim()) pessoa.box = f.box.trim();
+
+      const numero = STATE.pedidosEmprestimo.length + 1;
+      STATE.pedidosEmprestimo.unshift({
+        id: 'ped-' + Date.now(),
+        codigo: `PED-${DATA_HOJE_ISO.slice(0, 4)}-${String(numero).padStart(4, '0')}`,
+        pessoaId: pessoa.id,
+        solicitante: pessoa.nome,
+        cargo: pessoa.cargo,
+        matricula: (f.matricula || '').trim(),
+        box: (f.box || '').trim(),
+        curso: STATE.balcaoCursoSaida,
+        itemTipo: f.itemTipo,
+        itemId: item.id,
+        itemNome: item.nome,
+        itemCodigo: f.itemTipo === 'equip' ? item.patrimonio : item.codigo,
+        qtd: f.itemTipo === 'equip' ? 1 : Math.max(1, Math.floor(Number(f.qtd) || 1)),
+        unidade: f.itemTipo === 'equip' ? 'un' : item.unidade,
+        precisaData: f.precisaData,
+        precisaHora: f.precisaHora || '',
+        obs: (f.obs || '').trim(),
+        criadoEm: `${DATA_HOJE_BR} ${getHoraAtual()}`,
+        registradoPor: STATE.operadorAtual,
+        status: 'esperando'
+      });
+      STATE.pedNovoAberto = false;
+      renderApp();
+      showToast(`📋 Pedido de ${pessoa.nome} registrado: ${item.nome}.`);
+    }
+
+    function atenderPedidoEmprestimo(pedId) {
+      const ped = STATE.pedidosEmprestimo.find(p => p.id === pedId);
+      if (!ped || ped.status !== 'esperando') return;
+      const disp = disponibilidadePedido(ped);
+      if (!disp.ok) { showToast(`Não dá para emprestar agora: ${disp.texto}.`, 'erro'); return; }
+      if (!ped.matricula || !ped.box) {
+        // Sem matrícula/box no pedido: leva para o Balcão já preenchido para completar
+        prepararBalcaoComPedido(ped);
+        showToast('Complete a matrícula e o box e clique em Liberar.', 'info');
+        return;
+      }
+
+      // Usa o mesmo caminho do Balcão para registrar o empréstimo (ele marca o pedido como atendido)
+      prepararBalcaoComPedido(ped, true);
+      STATE.pedidoEmAtendimentoId = ped.id;
+      if (ped.itemTipo === 'equip') registrarSaidaEquipamentoBalcao();
+      else registrarSaidaMaterialBalcao();
+      STATE.pedidoEmAtendimentoId = '';
+      renderApp();
+    }
+
+    function prepararBalcaoComPedido(ped, ficarNaAba) {
+      STATE.balcaoDestinatarioId = ped.pessoaId;
+      STATE.balcaoMatricula = ped.matricula || '';
+      STATE.balcaoBox = ped.box || '';
+      if (ped.curso) STATE.balcaoCursoSaida = ped.curso;
+      STATE.balcaoModo = 'equipamento';
+      STATE.balcaoSaidaStatus = 'funcionando';
+      STATE.balcaoObsSaida = ped.obs ? `Pedido ${ped.codigo}: ${ped.obs}` : `Pedido ${ped.codigo}`;
+      STATE.balcaoEquipBusca = '';
+      if (ped.itemTipo === 'equip') {
+        STATE.balcaoEquipSelecionadoId = ped.itemId;
+        STATE.balcaoMatSelecionadoId = '';
+      } else {
+        STATE.balcaoMatSelecionadoId = ped.itemId;
+        STATE.balcaoEquipSelecionadoId = '';
+        STATE.balcaoMatQtd = ped.qtd;
+        STATE.balcaoMatModo = 'emprestimo';
+      }
+      if (!ficarNaAba) {
+        STATE.pedidoEmAtendimentoId = ped.id;
+        switchTab('balcao');
+      }
+    }
+
+    function recusarPedidoEmprestimo(pedId) {
+      const ped = STATE.pedidosEmprestimo.find(p => p.id === pedId);
+      if (!ped) return;
+      const inp = document.getElementById('ped-motivo-' + pedId);
+      ped.status = 'recusado';
+      ped.motivoRecusa = (inp && inp.value.trim()) || 'Sem motivo informado';
+      ped.resolvidoEm = `${DATA_HOJE_BR} ${getHoraAtual()}`;
+      ped.atendente = STATE.operadorAtual;
+      STATE.pedRecusarId = '';
+      renderApp();
+      showToast(`Pedido ${ped.codigo} de ${ped.solicitante} marcado como "não dá".`, 'info',
+        { texto: '↩ Desfazer', onclick: `reabrirPedidoEmprestimo('${ped.id}')` });
+    }
+
+    function reabrirPedidoEmprestimo(pedId) {
+      const ped = STATE.pedidosEmprestimo.find(p => p.id === pedId);
+      if (!ped) return;
+      ped.status = 'esperando';
+      delete ped.motivoRecusa; delete ped.resolvidoEm; delete ped.atendente;
+      renderApp();
+      showToast(`Pedido ${ped.codigo} voltou para "Esperando".`, 'info');
+    }
+
+    // Cancela um empréstimo lançado por engano (material ou equipamento), como se nunca tivesse saído
+    function cancelarEmprestimo(empId) {
+      const idx = STATE.emprestimosAtivos.findIndex(e => e.id === empId);
+      if (idx === -1) return;
+      const emp = STATE.emprestimosAtivos[idx];
+      if (emp.tipo === 'material') {
+        const mat = STATE.materiais.find(m => m.id === emp.materialId);
+        if (mat) devolverAoEstoque(mat, Number(emp.qtd) || 0, emp.lote);
+        const tIdx = emp.transacaoId ? STATE.transacoes.findIndex(t => t.id === emp.transacaoId) : -1;
+        if (tIdx >= 0) STATE.transacoes.splice(tIdx, 1);
+      } else {
+        const equip = STATE.equipamentosClinicos.find(e => e.id === emp.equipId || e.patrimonio === emp.patrimonio);
+        if (equip) equip.status = 'disponivel';
+      }
+      STATE.emprestimosAtivos.splice(idx, 1);
+      STATE.desfazerConfirmId = '';
+      // Se o empréstimo veio de um pedido, o pedido volta para "Esperando"
+      const ped = STATE.pedidosEmprestimo.find(p => p.empId === emp.id);
+      if (ped) { ped.status = 'esperando'; delete ped.empId; delete ped.resolvidoEm; delete ped.atendente; }
+      renderApp();
+      showToast(`↩ Empréstimo cancelado: ${emp.equipamentoNome} voltou para o estoque.${ped ? ' O pedido voltou para "Esperando".' : ''}`, 'info');
+    }
+
+    function selecionarMatBalcao(id) {
+      STATE.balcaoMatSelecionadoId = id;
+      STATE.balcaoEquipSelecionadoId = '';
+      STATE.balcaoMatQtd = 1;
+      const m = STATE.materiais.find(x => x.id === id);
+      STATE.balcaoMatModo = (m && m.modoSaida) || 'emprestimo';
+      renderApp();
+      const q = document.getElementById('balcao-mat-qtd');
+      if (q) { q.focus(); q.select(); }
+    }
+
+    function renderGridEquipBalcaoHtml() {
+      const equips = equipFiltradosBalcao();
+      const mats = matFiltradosBalcao();
+      const temBusca = (STATE.balcaoEquipBusca || '').trim();
+      let html = '';
+
+      if (equips.length) {
+        html += `<div class="col-span-full text-[10px] font-black uppercase text-slate-400">🔌 Equipamentos (empréstimo com devolução)</div>`;
+        html += equips.map(eq => {
+          const sel = STATE.balcaoEquipSelecionadoId === eq.id;
+          return `<button type="button" onclick="selecionarEquipBalcao('${eq.id}')" class="p-2.5 rounded-xl border-2 text-left transition ${sel ? 'border-[#8b0a31] bg-rose-50' : 'border-slate-200 bg-white hover:border-slate-400'}">
+            <div class="font-mono text-[10px] font-black ${sel ? 'text-[#8b0a31]' : 'text-slate-500'}">${sel ? '● ' : ''}${escapeHtml(eq.patrimonio)}</div>
+            <div class="font-extrabold text-slate-900 leading-tight">${escapeHtml(eq.nome)}</div>
+          </button>`;
+        }).join('');
+      }
+
+      if (mats.length) {
+        html += `<div class="col-span-full text-[10px] font-black uppercase text-slate-400 ${equips.length ? 'pt-1' : ''}">📦 Materiais do inventário (saída do estoque)</div>`;
+        html += mats.map(m => {
+          const sel = STATE.balcaoMatSelecionadoId === m.id;
+          const saldo = getSaldoTotal(m);
+          const semSaldo = saldo <= 0;
+          return `<button type="button" ${semSaldo ? 'disabled' : `onclick="selecionarMatBalcao('${m.id}')"`} class="p-2.5 rounded-xl border-2 text-left transition ${semSaldo ? 'border-slate-100 bg-slate-50 opacity-60 cursor-not-allowed' : sel ? 'border-emerald-600 bg-emerald-50' : 'border-slate-200 bg-white hover:border-slate-400'}">
+            <div class="flex items-center justify-between gap-1">
+              <span class="font-mono text-[10px] font-black ${sel ? 'text-emerald-700' : 'text-slate-500'}">${sel ? '● ' : ''}${escapeHtml(m.codigo)}</span>
+              <span class="text-[10px] font-black ${semSaldo ? 'text-rose-600' : saldo <= m.estoqueMinimo ? 'text-amber-700' : 'text-emerald-700'}">${semSaldo ? 'Sem saldo' : `${saldo} ${escapeHtml(m.unidade)}`}</span>
+            </div>
+            <div class="font-extrabold text-slate-900 leading-tight">${escapeHtml(m.nome)}</div>
+            <div class="text-[10px] text-slate-500">${escapeHtml(m.prateleira)}</div>
+          </button>`;
+        }).join('');
+      }
+
+      if (!html) {
+        html = `<div class="col-span-full p-4 text-center text-slate-500">${temBusca ? 'Nada encontrado no inventário nem nos equipamentos com essa busca.' : 'Nenhum equipamento disponível.'}</div>`;
+      } else if (!temBusca) {
+        html += `<div class="col-span-full text-[11px] text-slate-400 text-center pt-1">Digite na busca para ver também os materiais do inventário.</div>`;
+      }
+      return html;
+    }
+
+    function filtrarEquipBalcao(val) {
+      STATE.balcaoEquipBusca = val;
+      const equips = equipFiltradosBalcao();
+      const mats = matFiltradosBalcao().filter(m => getSaldoTotal(m) > 0);
+      if (equips.length + mats.length === 1) {
+        if (equips.length) { STATE.balcaoEquipSelecionadoId = equips[0].id; STATE.balcaoMatSelecionadoId = ''; }
+        else { STATE.balcaoMatSelecionadoId = mats[0].id; STATE.balcaoEquipSelecionadoId = ''; }
+      }
+      const grid = document.getElementById('balcao-equip-grid');
+      if (grid) grid.innerHTML = renderGridEquipBalcaoHtml();
+    }
+
+    function enterBuscaEquipBalcao() {
+      const equips = equipFiltradosBalcao();
+      const mats = matFiltradosBalcao().filter(m => getSaldoTotal(m) > 0);
+      // Já tem algo escolhido que está na lista? usa ele
+      if (STATE.balcaoMatSelecionadoId && mats.some(m => m.id === STATE.balcaoMatSelecionadoId)) {
+        renderApp();
+        const q = document.getElementById('balcao-mat-qtd');
+        if (q) { q.focus(); q.select(); }
+        return;
+      }
+      if (STATE.balcaoEquipSelecionadoId && equips.some(e => e.id === STATE.balcaoEquipSelecionadoId)) {
+        registrarSaidaEquipamentoBalcao();
+        return;
+      }
+      if (equips.length) { selecionarEquipBalcao(equips[0].id); return; }
+      if (mats.length) { selecionarMatBalcao(mats[0].id); }
+    }
+
+    function registrarSaidaMaterialBalcao() {
+      const mat = STATE.materiais.find(m => m.id === STATE.balcaoMatSelecionadoId);
+      if (!mat) {
+        showToast('Escolha o material na busca.', 'erro');
+        return;
+      }
+      const qtd = Math.max(1, Math.floor(Number(STATE.balcaoMatQtd) || 1));
+      const pessoa = STATE.pessoasSalvas.find(p => p.id === STATE.balcaoDestinatarioId);
+      const sol = STATE.solicitacoes.find(s => s.id === STATE.balcaoDestinatarioId);
+      const destinatario = pessoa ? pessoa.nome : (sol ? sol.solicitante : 'Solicitante Clínico');
+      const modo = STATE.balcaoMatModo === 'consumo' ? 'consumo' : 'emprestimo';
+
+      if (modo === 'emprestimo' && (!(STATE.balcaoMatricula || '').trim() || !(STATE.balcaoBox || '').trim())) {
+        showToast('Para empréstimo, informe a matrícula e a clínica/box do solicitante.', 'erro');
+        return;
+      }
+
+      const res = baixarEstoqueFEFO(mat, qtd);
+      if (!res.ok) {
+        showToast(res.erro, 'erro');
+        return;
+      }
+      if (pessoa) {
+        if ((STATE.balcaoMatricula || '').trim()) pessoa.matricula = STATE.balcaoMatricula.trim();
+        if ((STATE.balcaoBox || '').trim()) pessoa.box = STATE.balcaoBox.trim();
+      }
+
+      mat.modoSaida = modo; // lembra a escolha para a próxima vez desse material
+
+      registrarTransacao({
+        tipo: 'saida',
+        materialId: mat.id,
+        materialNome: mat.nome,
+        qtd,
+        custoUnit: mat.custoUnit,
+        lote: res.loteUsado,
+        local: mat.prateleira,
+        responsavel: destinatario,
+        setor: STATE.balcaoCursoSaida,
+        origem: modo === 'emprestimo'
+          ? `Empréstimo - Balcão (${STATE.balcaoBox.trim()})`
+          : `Saída Clínica - Balcão (${(STATE.balcaoBox || '').trim() || 'sem box'})`
+      });
+      const transacaoId = STATE.transacoes[0] && STATE.transacoes[0].id;
+
+      if (modo === 'emprestimo') {
+        const protocolo = 'VST-2026-' + String(83 + STATE.historicoVistoriasClinicas.length + STATE.emprestimosAtivos.length).padStart(3, '0');
+        STATE.emprestimosAtivos.unshift({
+          id: 'emp-' + Date.now(),
+          tipo: 'material',
+          transacaoId,
+          protocolo,
+          materialId: mat.id,
+          qtd,
+          unidade: mat.unidade,
+          lote: res.loteUsado,
+          equipamentoNome: `${qtd} ${mat.unidade} · ${mat.nome}`,
+          patrimonio: mat.codigo,
+          aluno: destinatario,
+          matricula: STATE.balcaoMatricula.trim(),
+          box: STATE.balcaoBox.trim(),
+          retirada: `${DATA_HOJE_BR} ${getHoraAtual()}`,
+          statusSaida: 'funcionando',
+          obsSaida: 'Material emprestado no balcão — deve voltar ao estoque.',
+          atendenteSaida: STATE.operadorAtual
+        });
+        concluirPedidoEmAtendimento(STATE.emprestimosAtivos[0]);
+      } else {
+        STATE.historicoSaidasClinica.unshift({
+          id: 'sc-' + Date.now(),
+          dataHora: `${DATA_HOJE_BR} ${getHoraAtual()}`,
+          material: mat.nome,
+          materialId: mat.id,
+          qtd,
+          destinatario,
+          curso: STATE.balcaoCursoSaida,
+          transacaoId,
+          conferidoIntegro: true
+        });
+      }
+
+      STATE.balcaoMatSelecionadoId = '';
+      STATE.balcaoMatQtd = 1;
+      STATE.balcaoEquipBusca = '';
+      renderApp();
+      if (modo === 'emprestimo') {
+        showToast(`↩ Empréstimo: ${qtd} ${mat.unidade} de ${mat.nome} para ${destinatario}.`, 'sucesso',
+          { texto: '↩ Desfazer', onclick: `cancelarEmprestimo('${STATE.emprestimosAtivos[0].id}')` });
+      } else {
+        showToast(`📤 Consumo: ${qtd} ${mat.unidade} de ${mat.nome} para ${destinatario}. Saldo: ${getSaldoTotal(mat)}.`, 'sucesso',
+          { texto: '↩ Desfazer', onclick: `desfazerSaidaMaterial('${STATE.historicoSaidasClinica[0].id}')` });
+      }
+      const b = document.getElementById('balcao-equip-busca');
+      if (b) b.focus();
+    }
+
+    function filtrarEmUsoBalcao(val) {
+      STATE.balcaoEmUsoBusca = val;
+      const box = document.getElementById('balcao-emuso-lista');
+      if (box) box.innerHTML = renderListaEmUsoHtml();
+    }
+
+    function renderListaEmUsoHtml() {
+      const lista = STATE.emprestimosAtivos.filter(e =>
+        casaBusca(STATE.balcaoEmUsoBusca, e.aluno, e.matricula, e.patrimonio, e.equipamentoNome, e.protocolo));
+      if (!STATE.emprestimosAtivos.length) return `<div class="p-6 text-center text-slate-500 border border-dashed border-slate-200 rounded-xl">Nenhum equipamento pendente de devolução.</div>`;
+      if (!lista.length) return `<div class="p-4 text-center text-slate-500">Nada encontrado.</div>`;
+      return lista.map(e => `
+        <div class="p-3 rounded-xl border border-indigo-200 bg-indigo-50/40 space-y-2">
+          <div class="flex items-start justify-between gap-2">
+            <div class="min-w-0">
+              <div class="font-extrabold text-slate-900 leading-tight">${escapeHtml(e.equipamentoNome)}</div>
+              <div class="text-[11px] text-slate-600"><span class="font-mono">${escapeHtml(e.patrimonio)}</span> · <strong>${escapeHtml(e.aluno)}</strong></div>
+              <div class="text-[11px] text-slate-500">${escapeHtml(e.box)} · ${escapeHtml(e.retirada)}</div>
+            </div>
+            <button type="button" onclick="abrirModalTermoVistoria('${e.id}','ativo')" class="px-2 py-1 rounded-lg bg-white border border-slate-300 text-[11px]" title="Ver Termo de Saída (${escapeHtml(e.protocolo || 'VST')})">🧾</button>
+          </div>
+          ${STATE.desfazerConfirmId === e.id ? `
+            <div class="p-2.5 rounded-lg bg-amber-50 border-2 border-amber-300 space-y-2">
+              <div class="font-bold text-amber-950">Cancelar este empréstimo? Ele some de "Em Uso" e volta para o estoque, como se não tivesse saído.</div>
+              <div class="flex gap-2">
+                <button type="button" onclick="cancelarEmprestimo('${e.id}')" class="flex-1 py-2 rounded-lg bg-amber-500 hover:bg-amber-600 text-white font-black">↩ Sim, cancelar</button>
+                <button type="button" onclick="STATE.desfazerConfirmId='';renderApp()" class="px-4 py-2 rounded-lg bg-white border border-slate-300 text-slate-700 font-extrabold">Não</button>
+              </div>
+            </div>
+          ` : `
+            <div class="flex gap-1.5">
+              <button type="button" onclick="devolucaoRapidaOK('${e.id}')" class="flex-1 py-2.5 rounded-lg bg-emerald-600 hover:bg-emerald-700 text-white font-black text-xs">✅ Voltou OK</button>
+              <button type="button" onclick="abrirModalVistoriaRetorno('${e.id}', true)" class="px-3 py-2.5 rounded-lg bg-white border-2 border-rose-300 text-rose-700 hover:bg-rose-50 font-black text-xs">⚠️ Avaria</button>
+            </div>
+            <button type="button" onclick="STATE.desfazerConfirmId='${e.id}';renderApp()" class="text-[10px] text-slate-400 hover:text-amber-700 hover:underline">Lançou errado? Cancelar empréstimo</button>
+          `}
+        </div>
+      `).join('');
+    }
+
+    function devolucaoRapidaOK(empId) {
+      const empIdx = STATE.emprestimosAtivos.findIndex(e => e.id === empId);
+      if (empIdx === -1) return;
+      finalizarRetornoEmprestimo(empIdx, 'funcionando', '');
     }
 
     function bloquearEquipamentoDefeituosoNaSaida() {
@@ -1659,10 +2493,12 @@
       showToast(`${equip.nome} (${equip.patrimonio}) bloqueado e enviado para manutenção!`, 'info');
     }
 
-    function abrirModalVistoriaRetorno(empId) {
+    function abrirModalVistoriaRetorno(empId, preAvaria) {
       const emp = STATE.emprestimosAtivos.find(e => e.id === empId);
       if (!emp) return;
+      STATE.vistoriaPreAvaria = !!preAvaria;
       abrirModal('vistoria_retorno', emp);
+      setTimeout(() => { const o = document.getElementById('vr-obs'); if (o && preAvaria) o.focus(); }, 30);
     }
 
     function devolverEmprestimo(empId) {
@@ -1677,20 +2513,39 @@
       const radio = document.querySelector('input[name="vr-status"]:checked');
       const statusRetorno = radio ? radio.value : 'funcionando';
       const obsRetorno = (document.getElementById('vr-obs').value || '').trim();
-      const checkConf = document.getElementById('vr-check').checked;
 
-      if (!checkConf) {
-        showToast('Confirme que o equipamento foi testado na devolução!', 'erro');
-        return;
-      }
       if (statusRetorno === 'avaria' && !obsRetorno) {
         showToast('Descreva a avaria ou defeito encontrado no retorno!', 'erro');
         return;
       }
+      finalizarRetornoEmprestimo(empIdx, statusRetorno, obsRetorno);
+    }
 
-      const equip = STATE.equipamentosClinicos.find(e => e.id === emp.equipId || e.patrimonio === emp.patrimonio);
-      if (equip) {
-        equip.status = statusRetorno === 'avaria' ? 'manutencao' : 'disponivel';
+    function finalizarRetornoEmprestimo(empIdx, statusRetorno, obsRetorno) {
+      const emp = STATE.emprestimosAtivos[empIdx];
+      if (emp.tipo === 'material') {
+        // Material emprestado: se voltou OK, retorna ao estoque; com avaria, fica fora (perda)
+        const mat = STATE.materiais.find(m => m.id === emp.materialId);
+        if (mat && statusRetorno !== 'avaria') {
+          devolverAoEstoque(mat, Number(emp.qtd) || 0, emp.lote);
+          registrarTransacao({
+            tipo: 'entrada',
+            materialId: mat.id,
+            materialNome: mat.nome,
+            qtd: Number(emp.qtd) || 0,
+            custoUnit: mat.custoUnit,
+            lote: emp.lote,
+            local: mat.prateleira,
+            responsavel: emp.aluno,
+            setor: 'Devolução de Empréstimo',
+            origem: `Devolução de empréstimo (${emp.protocolo || ''})`
+          });
+        }
+      } else {
+        const equip = STATE.equipamentosClinicos.find(e => e.id === emp.equipId || e.patrimonio === emp.patrimonio);
+        if (equip) {
+          equip.status = statusRetorno === 'avaria' ? 'manutencao' : 'disponivel';
+        }
       }
 
       STATE.historicoVistoriasClinicas.unshift({
@@ -1712,13 +2567,17 @@
       });
 
       STATE.emprestimosAtivos.splice(empIdx, 1);
-      fecharModal();
+      if (STATE.modalAberto) fecharModal();
       renderApp();
 
       if (statusRetorno === 'avaria') {
-        showToast('⚠️ Devolução registrada COM AVARIA! Equipamento bloqueado em Manutenção.', 'erro');
+        showToast(emp.tipo === 'material'
+          ? '⚠️ Devolução COM AVARIA registrada. O material não voltou para o estoque.'
+          : '⚠️ Devolução registrada COM AVARIA! Equipamento bloqueado em Manutenção.', 'erro');
+      } else if (emp.tipo === 'material') {
+        showToast(`✅ Devolvido: ${emp.equipamentoNome} voltou para o estoque.`);
       } else {
-        showToast('✅ Baixa concluída! Equipamento vistoriado e liberado para uso.');
+        showToast(`✅ Baixa concluída: ${emp.equipamentoNome} voltou OK (${emp.aluno}).`);
       }
     }
 
@@ -1879,7 +2738,7 @@
       STATE.tabAtiva = 'balcao';
       STATE.balcaoModo = 'equipamento';
       renderApp();
-      showToast('Utilize o checklist rígido do Balcão para registrar o empréstimo funcionando.', 'info');
+      showToast('Escolha o solicitante e o equipamento e clique em Liberar.', 'info');
     }
 
     // =========================================================================
@@ -2581,17 +3440,11 @@
         conteudo = `
           <div class="bg-white rounded-2xl shadow-2xl max-w-lg w-full p-5 space-y-3 border border-slate-200">
             <div class="flex items-center justify-between">
-              <span class="text-xs font-black uppercase text-[#8b0a31]">⚡ Navegação Rápida (⌘K)</span>
+              <span class="text-xs font-black uppercase text-[#8b0a31]">🔎 Buscar material, equipamento ou tela</span>
               <button type="button" onclick="fecharModal()" class="text-slate-400 hover:text-slate-700 font-bold">✕</button>
             </div>
-            <div class="grid grid-cols-1 gap-1.5 text-xs">
-              <button type="button" onclick="executarCmdK('tab','balcao')" class="p-3 rounded-xl hover:bg-slate-100 text-left font-extrabold">🛡️ Saída Clínica (Balcão — Vistoria Rígida)</button>
-              <button type="button" onclick="executarCmdK('tab','est_transacoes')" class="p-3 rounded-xl hover:bg-slate-100 text-left font-extrabold">🔄 Histórico de Transações (Entradas &amp; Saídas)</button>
-              <button type="button" onclick="executarCmdK('tab','fin_mapa')" class="p-3 rounded-xl hover:bg-slate-100 text-left font-extrabold">📊 Mapa Comparativo de Cotações (PIN / PDF Presencial)</button>
-              <button type="button" onclick="executarCmdK('relatorio')" class="p-3 rounded-xl hover:bg-rose-50 text-left font-extrabold text-[#8b0a31]">📄 Puxar Relatório de Saídas (PDF / Excel)</button>
-              <button type="button" onclick="executarCmdK('entrada')" class="p-3 rounded-xl hover:bg-emerald-50 text-left font-extrabold text-emerald-800">📦 Registrar Nova Entrada de Material</button>
-              <button type="button" onclick="executarCmdK('tv')" class="p-3 rounded-xl hover:bg-slate-100 text-left font-extrabold">📺 Abrir Modo TV (Clínicas)</button>
-            </div>
+            <input id="cmdk-input" type="text" value="${escapeHtml(STATE.cmdkQuery)}" oninput="atualizarCmdK(this.value)" onkeydown="if(event.key==='Enter'){event.preventDefault();enterCmdK()}" placeholder="Digite o nome ou código (ex.: luva, anestesico, ODO-001)..." class="w-full rounded-xl border-2 border-slate-300 focus:border-[#8b0a31] outline-none px-3.5 py-2.5 text-sm font-semibold" />
+            <div id="cmdk-resultados" class="space-y-0.5 text-xs max-h-[60vh] overflow-y-auto">${resultadosCmdKHtml()}</div>
           </div>
         `;
       } else if (STATE.modalAberto === 'relatorio_saidas') {
@@ -2707,24 +3560,21 @@
             <div class="space-y-2">
               <label class="block font-black text-slate-800">Como o produto retornou ao balcão? *</label>
               <label class="flex items-center gap-2.5 p-3 rounded-xl border border-emerald-300 bg-emerald-50/50 cursor-pointer">
-                <input type="radio" name="vr-status" value="funcionando" checked class="accent-emerald-600" />
+                <input type="radio" name="vr-status" value="funcionando" ${STATE.vistoriaPreAvaria ? '' : 'checked'} class="accent-emerald-600" />
                 <span class="font-extrabold text-emerald-900">✅ Voltou FUNCIONANDO (Testado e completo)</span>
               </label>
               <label class="flex items-center gap-2.5 p-3 rounded-xl border border-rose-300 bg-rose-50/50 cursor-pointer">
-                <input type="radio" name="vr-status" value="avaria" class="accent-rose-600" />
+                <input type="radio" name="vr-status" value="avaria" ${STATE.vistoriaPreAvaria ? 'checked' : ''} class="accent-rose-600" />
                 <span class="font-extrabold text-rose-900">⚠️ Voltou COM AVARIA / DEFEITO (Bloqueia p/ Manutenção)</span>
               </label>
             </div>
 
             <div>
               <label class="block font-bold mb-1">Observação da Conferência de Retorno</label>
-              <input id="vr-obs" type="text" placeholder="Ex.: Testado na frente do aluno, funcionando perfeitamente..." class="w-full rounded-xl border border-slate-300 px-3 py-2 font-semibold" />
+              <input id="vr-obs" type="text" onkeydown="if(event.key==='Enter'){confirmarVistoriaRetorno('${emp.id}')}" placeholder="${STATE.vistoriaPreAvaria ? 'Descreva a avaria (ex.: ponteira trincada, cabo faltando)...' : 'Ex.: Testado na frente do aluno, funcionando perfeitamente...'}" class="w-full rounded-xl border border-slate-300 px-3 py-2 font-semibold" />
             </div>
 
-            <label class="flex items-start gap-2.5 p-3 rounded-xl bg-slate-50 border border-slate-200 cursor-pointer">
-              <input id="vr-check" type="checkbox" class="mt-0.5 accent-[#8b0a31]" />
-              <span class="font-semibold text-slate-800">Confirmo que testei o equipamento e conferi todos os acessórios na devolução (${escapeHtml(STATE.operadorAtual)}).</span>
-            </label>
+            <p class="text-[11px] text-slate-500">Ao concluir, fica registrado que ${escapeHtml(STATE.operadorAtual)} testou o equipamento e conferiu os acessórios na devolução.</p>
 
             <div class="flex justify-end gap-2">
               <button type="button" onclick="fecharModal()" class="px-4 py-2 rounded-xl bg-slate-100 font-bold">Cancelar</button>
@@ -2926,6 +3776,25 @@
                   <div class="border-t border-slate-400 pt-1">Data e Hora da Autorização</div>
                 </div>
               </div>
+            </div>
+          </div>
+        `;
+      } else if (STATE.modalAberto === 'novo_equipamento') {
+        conteudo = `
+          <div class="bg-white rounded-2xl shadow-2xl max-w-lg w-full p-5 space-y-3 border border-slate-200 text-xs">
+            <div class="flex items-center justify-between">
+              <h3 class="text-base font-black text-slate-900">+ Cadastrar Equipamento de Empréstimo</h3>
+              <button type="button" onclick="fecharModal()" class="text-slate-400 hover:text-slate-700 font-bold">✕</button>
+            </div>
+            <div class="grid grid-cols-3 gap-2">
+              <div class="col-span-2"><label class="block font-bold mb-1">Nome do Equipamento *</label><input id="ne-nome" type="text" placeholder="Ex.: Ultrassom Piezoelétrico..." class="w-full rounded-xl border border-slate-300 px-3 py-2 font-bold" /></div>
+              <div><label class="block font-bold mb-1">Patrimônio *</label><input id="ne-pat" type="text" placeholder="PAT-FPP-0500" class="w-full rounded-xl border border-slate-300 px-3 py-2 font-mono font-bold" /></div>
+            </div>
+            <div><label class="block font-bold mb-1">Categoria</label><input id="ne-cat" type="text" placeholder="Ex.: Endodontia, Periodontia, Peça de Mão..." class="w-full rounded-xl border border-slate-300 px-3 py-2 font-bold" /></div>
+            <div><label class="block font-bold mb-1">Acessórios a conferir na saída e na volta</label><input id="ne-ace" type="text" placeholder="Ex.: Cabo, pedal, 3 pontas, estojo..." class="w-full rounded-xl border border-slate-300 px-3 py-2 font-bold" /></div>
+            <div class="flex justify-end gap-2 pt-2">
+              <button type="button" onclick="fecharModal()" class="px-4 py-2 rounded-xl bg-slate-100 font-bold">Cancelar</button>
+              <button type="button" onclick="salvarNovoEquipamento()" class="px-4 py-2 rounded-xl bg-[#8b0a31] text-white font-extrabold">Salvar Equipamento</button>
             </div>
           </div>
         `;
@@ -3149,11 +4018,10 @@
     }
 
     function renderTabEstInventario() {
-      const q = (STATE.invQuery || '').trim().toLowerCase();
+      const q = STATE.invQuery || '';
       const lista = STATE.materiais.filter(m => {
         if (STATE.invGrupo !== 'Todos' && m.grupo !== STATE.invGrupo) return false;
-        if (q && !m.nome.toLowerCase().includes(q) && !m.codigo.toLowerCase().includes(q) && !m.prateleira.toLowerCase().includes(q)) return false;
-        return true;
+        return casaBusca(q, m.nome, m.codigo, m.prateleira, m.grupo, (m.lotes || []).map(l => l.lote).join(' '));
       });
 
       return `
@@ -3170,7 +4038,7 @@
           </div>
 
           <div class="flex flex-wrap gap-2 text-xs">
-            <input type="text" value="${escapeHtml(STATE.invQuery)}" oninput="STATE.invQuery=this.value;renderApp()" placeholder="Buscar por código, nome ou prateleira..." class="flex-1 min-w-[220px] rounded-xl border border-slate-300 px-3.5 py-2 font-semibold" />
+            <input type="text" value="${escapeHtml(STATE.invQuery)}" oninput="STATE.invQuery=this.value;renderAppDebounce()" placeholder="Buscar por código, nome ou prateleira..." class="flex-1 min-w-[220px] rounded-xl border border-slate-300 px-3.5 py-2 font-semibold" />
             <select onchange="STATE.invGrupo=this.value;renderApp()" class="rounded-xl border border-slate-300 px-3 py-2 font-bold bg-white">
               <option value="Todos" ${STATE.invGrupo === 'Todos' ? 'selected' : ''}>Todos os Grupos</option>
               <option value="Odontológico" ${STATE.invGrupo === 'Odontológico' ? 'selected' : ''}>Odontológico</option>
@@ -3222,7 +4090,79 @@
             </table>
           </div>
         </div>
+
+        ${renderSecaoEquipamentosInventario(q)}
       `;
+    }
+
+    function renderSecaoEquipamentosInventario(q) {
+      const lista = STATE.equipamentosClinicos.filter(e => casaBusca(q, e.nome, e.patrimonio, e.categoria, e.acessorios));
+      const rotulo = {
+        disponivel: '<span class="px-2.5 py-1 rounded-full font-black bg-emerald-100 text-emerald-800">✅ Disponível</span>',
+        emprestado: '<span class="px-2.5 py-1 rounded-full font-black bg-indigo-100 text-indigo-800">🔒 Emprestado</span>',
+        manutencao: '<span class="px-2.5 py-1 rounded-full font-black bg-amber-100 text-amber-900">🔧 Manutenção</span>'
+      };
+      return `
+        <div class="card-panel p-5 space-y-4 mt-5">
+          <div class="flex flex-wrap items-center justify-between gap-3">
+            <div>
+              <h2 class="text-base font-extrabold text-slate-900">🔌 Equipamentos de Empréstimo (Patrimônio)</h2>
+              <p class="text-xs text-slate-500">Aparelhos que saem pelo Balcão e precisam voltar. ${STATE.equipamentosClinicos.length} cadastrados.</p>
+            </div>
+            <button type="button" onclick="abrirModal('novo_equipamento')" class="px-4 py-2 rounded-xl bg-[#8b0a31] text-white text-xs font-extrabold">+ Novo Equipamento</button>
+          </div>
+          <div class="overflow-x-auto border border-slate-200 rounded-xl">
+            <table class="w-full text-left border-collapse text-xs">
+              <thead>
+                <tr class="bg-slate-50 border-b border-slate-200 text-[11px] uppercase text-slate-500">
+                  <th class="py-3 px-4">Patrimônio &amp; Equipamento</th>
+                  <th class="py-3 px-4">Categoria</th>
+                  <th class="py-3 px-4">Acessórios</th>
+                  <th class="py-3 px-4 text-center">Situação</th>
+                </tr>
+              </thead>
+              <tbody class="divide-y divide-slate-100">
+                ${lista.length ? lista.map(e => {
+                  const emp = e.status === 'emprestado' ? STATE.emprestimosAtivos.find(x => x.equipId === e.id || x.patrimonio === e.patrimonio) : null;
+                  return `
+                    <tr class="hover:bg-slate-50">
+                      <td class="py-3 px-4">
+                        <span class="font-mono text-[10px] font-black text-slate-500">${escapeHtml(e.patrimonio)}</span>
+                        <div class="font-extrabold text-slate-900">${escapeHtml(e.nome)}</div>
+                      </td>
+                      <td class="py-3 px-4 text-slate-600">${escapeHtml(e.categoria)}</td>
+                      <td class="py-3 px-4 text-[11px] text-slate-600">${escapeHtml(e.acessorios)}</td>
+                      <td class="py-3 px-4 text-center">
+                        ${rotulo[e.status] || escapeHtml(e.status)}
+                        ${emp ? `<div class="text-[10px] text-slate-500 mt-1">com ${escapeHtml(emp.aluno)}</div>` : ''}
+                      </td>
+                    </tr>
+                  `;
+                }).join('') : `<tr><td colspan="4" class="py-6 text-center text-slate-500">Nenhum equipamento com essa busca.</td></tr>`}
+              </tbody>
+            </table>
+          </div>
+        </div>
+      `;
+    }
+
+    function salvarNovoEquipamento() {
+      const nome = (document.getElementById('ne-nome').value || '').trim();
+      const patrimonio = (document.getElementById('ne-pat').value || '').trim().toUpperCase();
+      const categoria = (document.getElementById('ne-cat').value || '').trim() || 'Equipamento Clínico';
+      const acessorios = (document.getElementById('ne-ace').value || '').trim() || 'Sem acessórios';
+      if (!nome || !patrimonio) {
+        showToast('Informe o nome e o número de patrimônio.', 'erro');
+        return;
+      }
+      if (STATE.equipamentosClinicos.some(e => e.patrimonio.toUpperCase() === patrimonio)) {
+        showToast(`Já existe um equipamento com o patrimônio ${patrimonio}.`, 'erro');
+        return;
+      }
+      STATE.equipamentosClinicos.push({ id: 'eq-' + Date.now(), patrimonio, nome, categoria, acessorios, status: 'disponivel' });
+      fecharModal();
+      renderApp();
+      showToast(`✅ ${nome} (${patrimonio}) cadastrado e disponível no Balcão.`);
     }
 
     function renderTabEstSaida() {
@@ -3331,11 +4271,10 @@
       const unSaidas = saidasList.reduce((acc, t) => acc + t.qtd, 0);
       const saldoLiquido = unEntradas - unSaidas;
 
-      const q = (STATE.transacaoQuery || '').trim().toLowerCase();
+      const q = STATE.transacaoQuery || '';
       const listaFiltrada = basePeriodo.filter(t => {
         if (STATE.transacaoFiltroTipo !== 'todos' && t.tipo !== STATE.transacaoFiltroTipo) return false;
-        if (q && !t.materialNome.toLowerCase().includes(q) && !t.responsavel.toLowerCase().includes(q) && !t.setor.toLowerCase().includes(q) && !t.lote.toLowerCase().includes(q)) return false;
-        return true;
+        return casaBusca(q, t.materialNome, t.responsavel, t.setor, t.lote);
       });
 
       const matVerif = STATE.materiais.find(m => m.id === STATE.transacaoVerificadorMatId);
@@ -3443,7 +4382,7 @@
             </div>
 
             <div class="flex flex-wrap gap-2 text-xs">
-              <input type="text" value="${escapeHtml(STATE.transacaoQuery)}" oninput="STATE.transacaoQuery=this.value;renderApp()" placeholder="Filtrar por material, lote, aluno/funcionário ou setor..." class="flex-1 min-w-[220px] rounded-xl border border-slate-300 px-3.5 py-2 font-semibold" />
+              <input type="text" value="${escapeHtml(STATE.transacaoQuery)}" oninput="STATE.transacaoQuery=this.value;renderAppDebounce()" placeholder="Filtrar por material, lote, aluno/funcionário ou setor..." class="flex-1 min-w-[220px] rounded-xl border border-slate-300 px-3.5 py-2 font-semibold" />
               <select onchange="STATE.transacaoFiltroTipo=this.value;renderApp()" class="rounded-xl border border-slate-300 px-3 py-2 font-bold bg-white">
                 <option value="todos" ${STATE.transacaoFiltroTipo === 'todos' ? 'selected' : ''}>Todas (Entradas + Saídas)</option>
                 <option value="saida" ${STATE.transacaoFiltroTipo === 'saida' ? 'selected' : ''}>Somente Saídas</option>
@@ -3494,6 +4433,22 @@
     function renderTabCentralPainel() {
       return `
         <div class="space-y-6">
+          <div class="card-panel p-4 flex flex-wrap items-center justify-between gap-3 bg-gradient-to-r from-slate-900 to-slate-800 text-white">
+            <span class="flex items-center gap-3">
+              <span class="w-11 h-11 rounded-xl bg-white/10 flex items-center justify-center flex-shrink-0">
+                <svg class="w-6 h-6" fill="none" stroke="currentColor" stroke-width="1.9" viewBox="0 0 24 24"><rect x="2" y="4" width="20" height="14" rx="2"/><path stroke-linecap="round" d="M8 21h8M12 18v3"/></svg>
+              </span>
+              <span>
+                <span class="block text-sm font-black">Mostrar na TV das Clínicas</span>
+                <span class="block text-xs text-slate-300">TV ligada neste computador como 2ª tela? Use <strong>Outra janela</strong>: você continua no balcão e a TV se atualiza sozinha.</span>
+              </span>
+            </span>
+            <span class="flex flex-wrap gap-2">
+              <button type="button" onclick="abrirTvOutraJanela()" class="px-4 py-2 rounded-xl bg-white text-slate-900 hover:bg-slate-100 text-xs font-black">🪟 Abrir em outra janela</button>
+              <button type="button" onclick="openTvMode()" class="px-4 py-2 rounded-xl bg-white/10 hover:bg-white/20 text-white text-xs font-black">📺 Tela cheia aqui</button>
+            </span>
+          </div>
+
           <div class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
             <div class="card-panel p-5">
               <div class="text-xs font-bold text-slate-500">Pedidos na Fila</div>
@@ -3590,15 +4545,17 @@
     }
 
     function renderTabBalcao() {
+      if (STATE.balcaoModo === 'insumo') STATE.balcaoModo = 'equipamento';
       const cursos = STATE.gastosPorCentro.filter(g => g.grupo === 'Odontológico').map(g => g.centro);
       const equipDisponiveis = STATE.equipamentosClinicos.filter(e => e.status === 'disponivel');
       const equipManutencao = STATE.equipamentosClinicos.filter(e => e.status === 'manutencao');
-      const equipSel = STATE.equipamentosClinicos.find(e => e.id === STATE.balcaoEquipSelecionadoId) || equipDisponiveis[0] || null;
-      if (equipSel && STATE.balcaoEquipSelecionadoId !== equipSel.id) {
-        STATE.balcaoEquipSelecionadoId = equipSel.id;
-      }
-
-      const checklistSaidaCompleto = STATE.balcaoCheckTestado && STATE.balcaoCheckAcessorios && STATE.balcaoCheckCiencia && STATE.balcaoSaidaStatus !== 'defeito' && (STATE.balcaoSaidaStatus !== 'ressalva' || (STATE.balcaoObsSaida || '').trim().length > 0);
+      const equipSel = equipDisponiveis.find(e => e.id === STATE.balcaoEquipSelecionadoId) || null;
+      const matSel = equipSel ? null : (STATE.materiais.find(m => m.id === STATE.balcaoMatSelecionadoId) || null);
+      const pedidoAtendendo = STATE.pedidosEmprestimo.find(p => p.id === STATE.pedidoEmAtendimentoId && p.status === 'esperando') || null;
+      const pedidosUrgentes = pedidosEsperando().filter(p => diasEntre(DATA_HOJE_ISO, p.precisaData) <= 0);
+      const pessoaBalcao = STATE.pessoasSalvas.find(p => p.id === STATE.balcaoDestinatarioId);
+      const solBalcao = STATE.solicitacoes.find(s => s.id === STATE.balcaoDestinatarioId);
+      const nomeSolicitanteBalcao = pessoaBalcao ? pessoaBalcao.nome : (solBalcao ? solBalcao.solicitante : 'solicitante');
       const vistoriasFiltradas = STATE.historicoVistoriasClinicas.filter(v => STATE.balcaoAuditoriaFiltro === 'todos' || v.statusRetorno === STATE.balcaoAuditoriaFiltro);
 
       return `
@@ -3622,9 +4579,6 @@
               <button type="button" onclick="STATE.balcaoModo='equipamento';renderApp()" class="px-4 py-2 rounded-xl font-extrabold transition ${STATE.balcaoModo === 'equipamento' ? 'bg-[#8b0a31] text-white shadow-sm' : 'bg-white border border-slate-200 text-slate-700 hover:bg-slate-50'}">
                 🔌 Equipamentos &amp; Instrumentais (Ida e Volta)
               </button>
-              <button type="button" onclick="STATE.balcaoModo='insumo';renderApp()" class="px-4 py-2 rounded-xl font-extrabold transition ${STATE.balcaoModo === 'insumo' ? 'bg-[#8b0a31] text-white shadow-sm' : 'bg-white border border-slate-200 text-slate-700 hover:bg-slate-50'}">
-                🧪 Insumos de Consumo (Com Conferência)
-              </button>
               <button type="button" onclick="STATE.balcaoModo='auditoria';renderApp()" class="px-4 py-2 rounded-xl font-extrabold transition ${STATE.balcaoModo === 'auditoria' ? 'bg-slate-900 text-white shadow-sm' : 'bg-white border border-slate-200 text-slate-700 hover:bg-slate-50'}">
                 🧾 Livro de Vistorias (${STATE.historicoVistoriasClinicas.length})
               </button>
@@ -3633,6 +4587,18 @@
               📄 Puxar Relatório de Saídas
             </button>
           </div>
+
+          ${pedidoAtendendo ? `
+            <div class="p-3.5 rounded-xl bg-sky-50 border-2 border-sky-300 flex flex-wrap items-center justify-between gap-2 text-xs">
+              <div class="text-sky-950"><strong>📋 Atendendo o pedido ${escapeHtml(pedidoAtendendo.codigo)}</strong> de ${escapeHtml(pedidoAtendendo.solicitante)} — complete a matrícula e o box e clique em Liberar.</div>
+              <button type="button" onclick="STATE.pedidoEmAtendimentoId='';switchTab('pedidos_emprestimo')" class="px-3 py-1.5 rounded-lg bg-white border border-sky-300 font-bold">Voltar aos pedidos</button>
+            </div>
+          ` : pedidosUrgentes.length ? `
+            <button type="button" onclick="switchTab('pedidos_emprestimo')" class="w-full p-3 rounded-xl bg-amber-50 border-2 border-amber-300 hover:bg-amber-100 flex items-center justify-between gap-2 text-xs text-left">
+              <span class="text-amber-950"><strong>📋 ${pedidosUrgentes.length} pedido${pedidosUrgentes.length > 1 ? 's' : ''} de empréstimo para hoje ou atrasado${pedidosUrgentes.length > 1 ? 's' : ''}</strong> — ${pedidosUrgentes.slice(0, 3).map(p => escapeHtml(p.solicitante.split(' ')[0]) + ': ' + escapeHtml(p.itemNome)).join(' · ')}</span>
+              <span class="font-black text-amber-900 whitespace-nowrap">Ver pedidos →</span>
+            </button>
+          ` : ''}
 
           ${STATE.balcaoModo === 'auditoria' ? `
             <div class="card-panel p-5 space-y-4">
@@ -3696,7 +4662,7 @@
               <div class="lg:col-span-2 card-panel p-5 space-y-4">
                 <div class="flex flex-wrap items-center justify-between gap-2">
                   <h2 class="text-base font-extrabold text-slate-900">
-                    ${STATE.balcaoModo === 'equipamento' ? '🔌 Liberação Rígida de Equipamento / Instrumental' : '🧪 Saída Conferida de Insumos Clínicos'}
+                    ${STATE.balcaoModo === 'equipamento' ? '🔌 Saída de Equipamentos e Materiais' : '🧪 Saída Conferida de Insumos Clínicos'}
                   </h2>
                   <span class="px-2.5 py-1 rounded-full bg-slate-100 text-slate-700 text-[11px] font-extrabold">Atendente: ${escapeHtml(STATE.operadorAtual)}</span>
                 </div>
@@ -3709,7 +4675,7 @@
                         ${STATE.editandoPessoasClinica ? 'Fechar' : '+ Salvar novo nome'}
                       </button>
                     </div>
-                    <select onchange="STATE.balcaoDestinatarioId=this.value" class="w-full rounded-xl border border-slate-300 px-3 py-2 font-bold bg-white">
+                    <select onchange="selecionarSolicitanteBalcao(this.value)" class="w-full rounded-xl border border-slate-300 px-3 py-2 font-bold bg-white">
                       <optgroup label="Docentes &amp; Colaboradores Salvos">
                         ${STATE.pessoasSalvas.map(p => `<option value="${escapeHtml(p.id)}" ${STATE.balcaoDestinatarioId === p.id ? 'selected' : ''}>${escapeHtml(p.nome)} (${escapeHtml(p.cargo)})</option>`).join('')}
                       </optgroup>
@@ -3724,11 +4690,11 @@
                   </div>
                   <div>
                     <label class="block font-bold text-slate-700 mb-1">Matrícula / Registro do Solicitante <span class="text-rose-600">*</span></label>
-                    <input type="text" value="${escapeHtml(STATE.balcaoMatricula)}" oninput="STATE.balcaoMatricula=this.value" placeholder="Ex.: 20231048 ou CRO/ID" class="w-full rounded-xl border border-slate-300 px-3 py-2 font-bold bg-white" />
+                    <input id="balcao-matricula" type="text" value="${escapeHtml(STATE.balcaoMatricula)}" oninput="STATE.balcaoMatricula=this.value" onkeydown="if(event.key==='Enter'){document.getElementById('balcao-box').focus()}" placeholder="Ex.: 20231048 ou CRO/ID" class="w-full rounded-xl border border-slate-300 px-3 py-2 font-bold bg-white" />
                   </div>
                   <div>
                     <label class="block font-bold text-slate-700 mb-1">Clínica e Box / Cadeira <span class="text-rose-600">*</span></label>
-                    <input type="text" value="${escapeHtml(STATE.balcaoBox)}" oninput="STATE.balcaoBox=this.value" placeholder="Ex.: Clínica 01 · Box 05" class="w-full rounded-xl border border-slate-300 px-3 py-2 font-bold bg-white" />
+                    <input id="balcao-box" type="text" value="${escapeHtml(STATE.balcaoBox)}" oninput="STATE.balcaoBox=this.value" onkeydown="if(event.key==='Enter'){const b=document.getElementById('balcao-equip-busca');if(b)b.focus()}" placeholder="Ex.: Clínica 01 · Box 05" class="w-full rounded-xl border border-slate-300 px-3 py-2 font-bold bg-white" />
                   </div>
                 </div>
 
@@ -3743,67 +4709,68 @@
                 ${STATE.balcaoModo === 'equipamento' ? `
                   <div class="space-y-4 text-xs">
                     <div>
-                      <label class="block font-bold text-slate-700 mb-1">Equipamento / Instrumental Disponível <span class="text-rose-600">*</span></label>
-                      <select onchange="STATE.balcaoEquipSelecionadoId=this.value;renderApp()" class="w-full rounded-xl border border-slate-300 px-3 py-2.5 font-extrabold bg-white">
-                        ${equipDisponiveis.length === 0 ? `<option value="">Nenhum equipamento disponível no momento</option>` : equipDisponiveis.map(eq => `
-                          <option value="${eq.id}" ${equipSel && equipSel.id === eq.id ? 'selected' : ''}>[${escapeHtml(eq.patrimonio)}] ${escapeHtml(eq.nome)} — ${escapeHtml(eq.categoria)}</option>
-                        `).join('')}
-                      </select>
-                      ${equipSel ? `<div class="mt-1.5 text-[11px] text-slate-500"><strong>Acessórios padrão a conferir:</strong> ${escapeHtml(equipSel.acessorios)}</div>` : ''}
+                      <label class="block font-bold text-slate-700 mb-1">Equipamento ou Material <span class="text-rose-600">*</span> <span class="font-normal text-slate-500">— digite o nome, código ou patrimônio e aperte <kbd class="px-1 rounded bg-slate-100 border border-slate-300 font-mono">Enter</kbd></span></label>
+                      <input id="balcao-equip-busca" type="text" value="${escapeHtml(STATE.balcaoEquipBusca)}" oninput="filtrarEquipBalcao(this.value)" onkeydown="if(event.key==='Enter'){event.preventDefault();enterBuscaEquipBalcao()}" placeholder="🔎 Ex.: 0312, Kavo, luva, anestesico, ODO-001..." class="w-full rounded-xl border-2 border-slate-300 focus:border-[#8b0a31] outline-none px-3 py-2.5 font-bold bg-white mb-2" />
+                      <div id="balcao-equip-grid" class="grid grid-cols-2 lg:grid-cols-3 gap-2 max-h-72 overflow-y-auto pr-1">${renderGridEquipBalcaoHtml()}</div>
+                      ${equipSel ? `<div class="mt-2 text-[11px] text-slate-600"><strong>Conferir acessórios:</strong> ${escapeHtml(equipSel.acessorios)}</div>` : ''}
                     </div>
 
-                    <div class="space-y-2">
-                      <label class="block font-black text-slate-800">1. Condição de funcionamento na saída (Teste no Balcão) <span class="text-rose-600">*</span></label>
-                      <div class="grid grid-cols-1 sm:grid-cols-3 gap-2">
-                        <button type="button" onclick="STATE.balcaoSaidaStatus='funcionando';renderApp()" class="p-3 rounded-xl border-2 text-left transition ${STATE.balcaoSaidaStatus === 'funcionando' ? 'border-emerald-600 bg-emerald-50' : 'border-slate-200 hover:border-emerald-300'}">
-                          <div class="font-black text-emerald-800">✅ Saindo FUNCIONANDO</div>
-                          <div class="text-[11px] text-slate-600">Testado 100% operacional.</div>
+                    ${matSel ? `
+                      <div class="p-3.5 rounded-xl bg-emerald-50 border-2 border-emerald-300 space-y-3">
+                        <div class="flex flex-wrap items-center justify-between gap-2">
+                          <div>
+                            <div class="font-mono text-[10px] font-black text-emerald-800">${escapeHtml(matSel.codigo)} · ${escapeHtml(matSel.prateleira)}</div>
+                            <div class="text-sm font-black text-slate-900">${escapeHtml(matSel.nome)}</div>
+                            <div class="text-[11px] text-slate-600">Saldo atual: <strong>${getSaldoTotal(matSel)} ${escapeHtml(matSel.unidade)}</strong> · sai do lote que vence primeiro</div>
+                          </div>
+                          <button type="button" onclick="STATE.balcaoMatSelecionadoId='';renderApp()" class="text-slate-400 hover:text-slate-700 font-bold" title="Trocar material">✕</button>
+                        </div>
+                        <div class="flex flex-wrap items-center gap-2">
+                          <span class="font-bold text-slate-700">Tipo de saída:</span>
+                          <button type="button" onclick="STATE.balcaoMatModo='emprestimo';renderApp()" class="px-3 py-1.5 rounded-full border-2 font-black transition ${STATE.balcaoMatModo !== 'consumo' ? 'border-indigo-600 bg-indigo-600 text-white' : 'border-slate-200 bg-white text-indigo-800 hover:border-indigo-300'}">↩ Empréstimo (volta)</button>
+                          <button type="button" onclick="STATE.balcaoMatModo='consumo';renderApp()" class="px-3 py-1.5 rounded-full border-2 font-black transition ${STATE.balcaoMatModo === 'consumo' ? 'border-emerald-700 bg-emerald-700 text-white' : 'border-slate-200 bg-white text-emerald-800 hover:border-emerald-300'}">📤 Consumo (não volta)</button>
+                        </div>
+                        <div class="flex items-center gap-2">
+                          <label class="font-bold text-slate-700">Quantidade:</label>
+                          <button type="button" onclick="STATE.balcaoMatQtd=Math.max(1,(Number(STATE.balcaoMatQtd)||1)-1);renderApp()" class="w-9 h-9 rounded-lg bg-white border border-slate-300 font-black text-base">−</button>
+                          <input id="balcao-mat-qtd" type="number" min="1" max="${getSaldoTotal(matSel)}" value="${Number(STATE.balcaoMatQtd) || 1}" oninput="STATE.balcaoMatQtd=this.value" onkeydown="if(event.key==='Enter'){event.preventDefault();registrarSaidaMaterialBalcao()}" class="w-20 h-9 rounded-lg border border-slate-300 text-center font-black text-base" />
+                          <button type="button" onclick="STATE.balcaoMatQtd=(Number(STATE.balcaoMatQtd)||1)+1;renderApp()" class="w-9 h-9 rounded-lg bg-white border border-slate-300 font-black text-base">+</button>
+                          <span class="text-slate-600 font-bold">${escapeHtml(matSel.unidade)}</span>
+                        </div>
+                        <button type="button" onclick="registrarSaidaMaterialBalcao()" class="w-full py-3.5 rounded-xl font-black text-sm text-white shadow-sm ${STATE.balcaoMatModo === 'consumo' ? 'bg-emerald-700 hover:bg-emerald-800' : 'bg-indigo-700 hover:bg-indigo-800'}">
+                          ${STATE.balcaoMatModo === 'consumo' ? `📤 Liberar (consumo) para ${escapeHtml(nomeSolicitanteBalcao)}` : `↩ Emprestar para ${escapeHtml(nomeSolicitanteBalcao)}`}
                         </button>
-                        <button type="button" onclick="STATE.balcaoSaidaStatus='ressalva';renderApp()" class="p-3 rounded-xl border-2 text-left transition ${STATE.balcaoSaidaStatus === 'ressalva' ? 'border-amber-500 bg-amber-50' : 'border-slate-200 hover:border-amber-300'}">
-                          <div class="font-black text-amber-800">⚠️ Com Ressalva</div>
-                          <div class="text-[11px] text-slate-600">Funciona, mas registrar detalhe.</div>
-                        </button>
-                        <button type="button" onclick="STATE.balcaoSaidaStatus='defeito';renderApp()" class="p-3 rounded-xl border-2 text-left transition ${STATE.balcaoSaidaStatus === 'defeito' ? 'border-rose-600 bg-rose-50' : 'border-slate-200 hover:border-rose-300'}">
-                          <div class="font-black text-rose-800">❌ Com Defeito</div>
-                          <div class="text-[11px] text-slate-600">Bloqueia saída imediatamente.</div>
-                        </button>
+                        <p class="text-[11px] text-slate-500 text-center -mt-1">${STATE.balcaoMatModo === 'consumo'
+                          ? 'Dá baixa definitiva no estoque e fica registrado em Transações.'
+                          : 'Sai do estoque e fica em "Em Uso". Quando voltar, clique em ✅ Voltou OK e ele retorna ao estoque.'}</p>
                       </div>
+                    ` : `
+                    <div class="flex flex-wrap items-center gap-2">
+                      <span class="font-bold text-slate-700">Condição na saída:</span>
+                      <button type="button" onclick="STATE.balcaoSaidaStatus='funcionando';renderApp()" class="px-3 py-1.5 rounded-full border-2 font-black transition ${STATE.balcaoSaidaStatus === 'funcionando' ? 'border-emerald-600 bg-emerald-600 text-white' : 'border-slate-200 text-emerald-800 hover:border-emerald-300'}">✅ Funcionando</button>
+                      <button type="button" onclick="STATE.balcaoSaidaStatus='ressalva';renderApp()" class="px-3 py-1.5 rounded-full border-2 font-black transition ${STATE.balcaoSaidaStatus === 'ressalva' ? 'border-amber-500 bg-amber-500 text-white' : 'border-slate-200 text-amber-800 hover:border-amber-300'}">⚠️ Com ressalva</button>
+                      <button type="button" onclick="STATE.balcaoSaidaStatus='defeito';renderApp()" class="px-3 py-1.5 rounded-full border-2 font-black transition ${STATE.balcaoSaidaStatus === 'defeito' ? 'border-rose-600 bg-rose-600 text-white' : 'border-slate-200 text-rose-800 hover:border-rose-300'}">❌ Com defeito</button>
                     </div>
 
                     ${STATE.balcaoSaidaStatus === 'defeito' ? `
                       <div class="p-4 rounded-xl bg-rose-50 border-2 border-rose-300 flex flex-wrap items-center justify-between gap-3">
-                        <div class="text-rose-900 font-bold">🚫 Saída bloqueada: produto com defeito não pode ser liberado para atendimento clínico.</div>
+                        <div class="text-rose-900 font-bold">🚫 Produto com defeito não pode sair para atendimento.</div>
                         ${equipSel ? `<button type="button" onclick="bloquearEquipamentoDefeituosoNaSaida()" class="px-3.5 py-2 rounded-xl bg-rose-700 text-white font-extrabold">🔧 Enviar p/ Manutenção</button>` : ''}
                       </div>
                     ` : `
-                      <div class="space-y-2">
-                        <label class="block font-black text-slate-800">2. Checklist Obrigatório antes de liberar <span class="text-rose-600">*</span></label>
-                        <label class="flex items-start gap-2.5 p-3 rounded-xl border cursor-pointer ${STATE.balcaoCheckTestado ? 'bg-emerald-50/70 border-emerald-300' : 'bg-white border-slate-200'}">
-                          <input type="checkbox" ${STATE.balcaoCheckTestado ? 'checked' : ''} onchange="STATE.balcaoCheckTestado=this.checked;renderApp()" class="mt-0.5 w-4 h-4 accent-[#8b0a31]" />
-                          <span class="font-semibold text-slate-800">Testado na frente do solicitante — produto saindo <strong>FUNCIONANDO</strong> corretamente.</span>
-                        </label>
-                        <label class="flex items-start gap-2.5 p-3 rounded-xl border cursor-pointer ${STATE.balcaoCheckAcessorios ? 'bg-emerald-50/70 border-emerald-300' : 'bg-white border-slate-200'}">
-                          <input type="checkbox" ${STATE.balcaoCheckAcessorios ? 'checked' : ''} onchange="STATE.balcaoCheckAcessorios=this.checked;renderApp()" class="mt-0.5 w-4 h-4 accent-[#8b0a31]" />
-                          <span class="font-semibold text-slate-800">Acessórios, cabos, pontas e integridade física conferidos (sem trincas ou peças faltando).</span>
-                        </label>
-                        <label class="flex items-start gap-2.5 p-3 rounded-xl border cursor-pointer ${STATE.balcaoCheckCiencia ? 'bg-emerald-50/70 border-emerald-300' : 'bg-white border-slate-200'}">
-                          <input type="checkbox" ${STATE.balcaoCheckCiencia ? 'checked' : ''} onchange="STATE.balcaoCheckCiencia=this.checked;renderApp()" class="mt-0.5 w-4 h-4 accent-[#8b0a31]" />
-                          <span class="font-semibold text-slate-800">Solicitante ciente da responsabilidade pela devolução nas mesmas condições de funcionamento.</span>
-                        </label>
-                      </div>
-
-                      <div>
-                        <label class="block font-bold text-slate-700 mb-1">Observação da Vistoria de Saída ${STATE.balcaoSaidaStatus === 'ressalva' ? '<span class="text-rose-600">(Obrigatório descrever a ressalva)</span>' : '(Opcional)'}</label>
-                        <input type="text" value="${escapeHtml(STATE.balcaoObsSaida)}" oninput="STATE.balcaoObsSaida=this.value" placeholder="Ex.: Bateria 100%, ponteira íntegra, testado na frente do aluno..." class="w-full rounded-xl border border-slate-300 px-3 py-2 font-semibold" />
-                      </div>
+                      ${STATE.balcaoSaidaStatus === 'ressalva' ? `
+                        <input type="text" value="${escapeHtml(STATE.balcaoObsSaida)}" oninput="STATE.balcaoObsSaida=this.value" onkeydown="if(event.key==='Enter'){registrarSaidaEquipamentoBalcao()}" placeholder="Descreva a ressalva (obrigatório) — ex.: bateria em 60%, risco na carcaça..." class="w-full rounded-xl border-2 border-amber-300 px-3 py-2 font-semibold" />
+                      ` : ''}
 
                       <button
                         type="button"
                         onclick="registrarSaidaEquipamentoBalcao()"
-                        class="w-full py-3 rounded-xl font-black text-white shadow-sm transition ${checklistSaidaCompleto && equipSel ? 'bg-[#8b0a31] hover:bg-[#6d0726]' : 'bg-slate-400 hover:bg-slate-500'}"
+                        class="w-full py-3.5 rounded-xl font-black text-sm text-white shadow-sm transition ${equipSel ? 'bg-[#8b0a31] hover:bg-[#6d0726]' : 'bg-slate-400 hover:bg-slate-500'}"
                       >
-                        ${checklistSaidaCompleto ? '🛡️ Confirmar Saída Funcionando & Gerar Protocolo' : '🔒 Marque os 3 itens obrigatórios acima para liberar'}
+                        ${equipSel ? `✅ Testado OK — Liberar para ${escapeHtml(nomeSolicitanteBalcao)}` : '👆 Escolha o equipamento ou material acima'}
                       </button>
+                      ${equipSel ? `<p class="text-[11px] text-slate-500 text-center -mt-2">Ao liberar, fica registrado que o equipamento foi testado na frente do solicitante, os acessórios foram conferidos e ele está ciente da devolução.</p>` : ''}
+                    `}
                     `}
                   </div>
                 ` : `
@@ -3831,42 +4798,32 @@
                     <h3 class="text-sm font-extrabold text-slate-900">🔒 Em Uso — Aguardando Retorno</h3>
                     <span class="px-2 py-0.5 rounded-full bg-indigo-100 text-indigo-800 text-[11px] font-black">${STATE.emprestimosAtivos.length}</span>
                   </div>
-                  <p class="text-[11px] text-slate-500">Quando o produto voltar ao balcão, clique em <strong>Dar Baixa / Vistoria</strong> para confirmar se retornou funcionando.</p>
-                  <div class="space-y-2.5 text-xs">
-                    ${STATE.emprestimosAtivos.length === 0 ? `<div class="p-6 text-center text-slate-500 border border-dashed border-slate-200 rounded-xl">Nenhum equipamento pendente de devolução.</div>` : STATE.emprestimosAtivos.map(e => `
-                      <div class="p-3.5 rounded-xl border border-indigo-200 bg-indigo-50/40 space-y-2">
-                        <div class="flex items-start justify-between gap-2">
-                          <div>
-                            <span class="font-mono text-[10px] font-black text-indigo-800 bg-white px-1.5 py-0.5 rounded border border-indigo-200">${escapeHtml(e.protocolo || 'VST')}</span>
-                            <div class="font-extrabold text-slate-900 mt-1">${escapeHtml(e.equipamentoNome)}</div>
-                            <div class="font-mono text-[11px] text-slate-500">${escapeHtml(e.patrimonio)}</div>
-                          </div>
-                          <span class="px-2 py-0.5 rounded-full bg-emerald-100 text-emerald-800 font-extrabold text-[10px] whitespace-nowrap">✅ Saiu OK</span>
-                        </div>
-                        <div class="text-[11px] text-slate-600">
-                          <strong>${escapeHtml(e.aluno)}</strong> (Mat. ${escapeHtml(e.matricula)})<br/>
-                          ${escapeHtml(e.box)} · Retirada: ${escapeHtml(e.retirada)}
-                        </div>
-                        <div class="flex gap-1.5 pt-1">
-                          <button type="button" onclick="abrirModalVistoriaRetorno('${e.id}')" class="flex-1 py-2 rounded-lg bg-emerald-600 hover:bg-emerald-700 text-white font-extrabold text-[11px]">
-                            ↩ Dar Baixa / Vistoria Retorno
-                          </button>
-                          <button type="button" onclick="abrirModalTermoVistoria('${e.id}','ativo')" class="px-2.5 py-2 rounded-lg bg-white border border-slate-300 text-slate-700 font-extrabold text-[11px]" title="Ver Termo de Saída">🧾</button>
-                        </div>
-                      </div>
-                    `).join('')}
-                  </div>
+                  <p class="text-[11px] text-slate-500">Voltou funcionando? <strong>1 clique em ✅ Voltou OK</strong>. Só use ⚠️ Avaria se houver problema.</p>
+                  ${STATE.emprestimosAtivos.length > 2 ? `<input type="text" value="${escapeHtml(STATE.balcaoEmUsoBusca)}" oninput="filtrarEmUsoBalcao(this.value)" placeholder="🔎 Buscar aluno, matrícula ou patrimônio..." class="w-full rounded-xl border border-slate-300 px-3 py-2 text-xs font-semibold" />` : ''}
+                  <div id="balcao-emuso-lista" class="space-y-2.5 text-xs">${renderListaEmUsoHtml()}</div>
                 </div>
 
-                ${STATE.balcaoModo === 'insumo' ? `
+                ${STATE.historicoSaidasClinica.length ? `
                   <div class="card-panel p-5 space-y-3">
-                    <h3 class="text-sm font-extrabold text-slate-900">📋 Últimas Saídas de Insumos</h3>
+                    <h3 class="text-sm font-extrabold text-slate-900">📤 Últimas Saídas de Material (consumo)</h3>
+                    <p class="text-[11px] text-slate-500">Lançou errado? Clique em <strong>↩ Desfazer</strong> e a quantidade volta para o estoque.</p>
                     <div class="divide-y divide-slate-100 text-xs">
-                      ${STATE.historicoSaidasClinica.slice(0, 5).map(h => `
-                        <div class="py-2.5">
-                          <div class="flex justify-between"><strong class="text-slate-900">${h.qtd}x ${escapeHtml(h.material)}</strong><span class="text-slate-400">${escapeHtml(h.dataHora)}</span></div>
-                          <div class="text-slate-600">${escapeHtml(h.destinatario)}</div>
-                          <div class="text-[11px] text-slate-500">${escapeHtml(h.curso)} ${h.conferidoIntegro ? '· <span class="text-emerald-700 font-bold">✅ Conferido</span>' : ''}</div>
+                      ${STATE.historicoSaidasClinica.slice(0, 6).map(h => STATE.desfazerConfirmId === h.id ? `
+                        <div class="my-1.5 p-3 rounded-xl bg-amber-50 border-2 border-amber-300 space-y-2">
+                          <div class="font-bold text-amber-950">Devolver <strong>${h.qtd}x ${escapeHtml(h.material)}</strong> ao estoque e apagar esta saída?</div>
+                          <div class="flex gap-2">
+                            <button type="button" onclick="desfazerSaidaMaterial('${h.id}')" class="flex-1 py-2 rounded-lg bg-amber-500 hover:bg-amber-600 text-white font-black">↩ Sim, desfazer</button>
+                            <button type="button" onclick="STATE.desfazerConfirmId='';renderApp()" class="px-4 py-2 rounded-lg bg-white border border-slate-300 hover:bg-slate-100 text-slate-700 font-extrabold">Não</button>
+                          </div>
+                        </div>
+                      ` : `
+                        <div class="py-2.5 flex items-start justify-between gap-2">
+                          <div class="min-w-0">
+                            <strong class="text-slate-900">${h.qtd}x ${escapeHtml(h.material)}</strong>
+                            <div class="text-slate-600">${escapeHtml(h.destinatario)}</div>
+                            <div class="text-[11px] text-slate-400">${escapeHtml(h.dataHora)}</div>
+                          </div>
+                          <button type="button" onclick="STATE.desfazerConfirmId='${h.id}';renderApp()" class="px-2.5 py-1.5 rounded-lg bg-white border border-slate-300 hover:bg-amber-50 hover:border-amber-300 text-slate-700 font-extrabold text-[11px] whitespace-nowrap">↩ Desfazer</button>
                         </div>
                       `).join('')}
                     </div>
@@ -3875,6 +4832,158 @@
               </div>
             </div>
           `}
+        </div>
+      `;
+    }
+
+    function renderTabPedidosEmprestimo() {
+      const esperando = pedidosEsperando();
+      const resolvidos = STATE.pedidosEmprestimo.filter(p => p.status !== 'esperando').slice(0, 10);
+      const f = STATE.pedForm;
+      const itemEscolhido = f.itemId ? (f.itemTipo === 'equip'
+        ? STATE.equipamentosClinicos.find(e => e.id === f.itemId)
+        : STATE.materiais.find(m => m.id === f.itemId)) : null;
+
+      const formNovo = !STATE.pedNovoAberto ? '' : `
+        <div class="card-panel p-5 space-y-3 text-xs border-2 border-[#8b0a31]/30">
+          <div class="flex items-center justify-between">
+            <h3 class="text-sm font-black text-slate-900">📝 Novo pedido de empréstimo</h3>
+            <button type="button" onclick="STATE.pedNovoAberto=false;renderApp()" class="text-slate-400 hover:text-slate-700 font-bold">✕</button>
+          </div>
+          <div class="grid grid-cols-1 md:grid-cols-2 gap-3">
+            <div>
+              <label class="block font-bold text-slate-700 mb-1">Quem está pedindo? *</label>
+              <select onchange="pedSelecionarPessoa(this.value)" class="w-full rounded-xl border border-slate-300 px-3 py-2 font-bold bg-white">
+                <option value="">— escolher nome salvo —</option>
+                ${STATE.pessoasSalvas.map(p => `<option value="${escapeHtml(p.id)}" ${f.pessoaId === p.id ? 'selected' : ''}>${escapeHtml(p.nome)} (${escapeHtml(p.cargo)})</option>`).join('')}
+              </select>
+              ${!f.pessoaId ? `<input type="text" value="${escapeHtml(f.nomeNovo)}" oninput="STATE.pedForm.nomeNovo=this.value" placeholder="...ou digite um nome novo (fica salvo)" class="mt-1.5 w-full rounded-xl border border-slate-300 px-3 py-2 font-semibold" />` : ''}
+            </div>
+            <div class="grid grid-cols-2 gap-2">
+              <div>
+                <label class="block font-bold text-slate-700 mb-1">Matrícula</label>
+                <input type="text" value="${escapeHtml(f.matricula)}" oninput="STATE.pedForm.matricula=this.value" placeholder="20231048" class="w-full rounded-xl border border-slate-300 px-3 py-2 font-bold" />
+              </div>
+              <div>
+                <label class="block font-bold text-slate-700 mb-1">Clínica / Box</label>
+                <input type="text" value="${escapeHtml(f.box)}" oninput="STATE.pedForm.box=this.value" placeholder="Clínica 01 · Box 05" class="w-full rounded-xl border border-slate-300 px-3 py-2 font-bold" />
+              </div>
+            </div>
+          </div>
+
+          <div>
+            <label class="block font-bold text-slate-700 mb-1">O que precisa? *</label>
+            ${itemEscolhido ? `
+              <div class="p-3 rounded-xl bg-emerald-50 border border-emerald-300 flex flex-wrap items-center justify-between gap-2">
+                <div><span class="font-mono text-[10px] text-slate-500">${escapeHtml(f.itemTipo === 'equip' ? itemEscolhido.patrimonio : itemEscolhido.codigo)}</span> <strong class="text-slate-900">${escapeHtml(itemEscolhido.nome)}</strong></div>
+                <div class="flex items-center gap-2">
+                  ${f.itemTipo === 'mat' ? `<label class="font-bold">Qtd:</label><input type="number" min="1" value="${Number(f.qtd) || 1}" oninput="STATE.pedForm.qtd=this.value" class="w-16 rounded-lg border border-slate-300 px-2 py-1 text-center font-black" /><span>${escapeHtml(itemEscolhido.unidade)}</span>` : ''}
+                  <button type="button" onclick="STATE.pedForm.itemId='';renderApp()" class="px-2.5 py-1 rounded-lg bg-white border border-slate-300 font-bold">Trocar</button>
+                </div>
+              </div>
+            ` : `
+              <input type="text" value="${escapeHtml(f.busca)}" oninput="pedFiltrar(this.value)" placeholder="🔎 Digite: fotopolimerizador, kavo, alicate, PAT-FPP-0104..." class="w-full rounded-xl border-2 border-slate-300 focus:border-[#8b0a31] outline-none px-3 py-2 font-bold" />
+              <div id="ped-resultados" class="mt-1 max-h-56 overflow-y-auto">${pedResultadosHtml()}</div>
+            `}
+          </div>
+
+          <div class="grid grid-cols-1 md:grid-cols-3 gap-3">
+            <div>
+              <label class="block font-bold text-slate-700 mb-1">Precisa para o dia *</label>
+              <input type="date" value="${escapeHtml(f.precisaData)}" onchange="STATE.pedForm.precisaData=this.value" class="w-full rounded-xl border border-slate-300 px-3 py-2 font-bold" />
+            </div>
+            <div>
+              <label class="block font-bold text-slate-700 mb-1">Horário (opcional)</label>
+              <input type="time" value="${escapeHtml(f.precisaHora)}" onchange="STATE.pedForm.precisaHora=this.value" class="w-full rounded-xl border border-slate-300 px-3 py-2 font-bold" />
+            </div>
+            <div>
+              <label class="block font-bold text-slate-700 mb-1">Recado (opcional)</label>
+              <input type="text" value="${escapeHtml(f.obs)}" oninput="STATE.pedForm.obs=this.value" placeholder="Ex.: para a clínica de hoje à tarde" class="w-full rounded-xl border border-slate-300 px-3 py-2 font-semibold" />
+            </div>
+          </div>
+
+          <div class="flex justify-end gap-2">
+            <button type="button" onclick="STATE.pedNovoAberto=false;renderApp()" class="px-4 py-2 rounded-xl bg-slate-100 font-bold">Cancelar</button>
+            <button type="button" onclick="salvarPedidoEmprestimo()" class="px-5 py-2 rounded-xl bg-[#8b0a31] hover:bg-[#6d0726] text-white font-black">📋 Registrar pedido</button>
+          </div>
+        </div>
+      `;
+
+      const cardPedido = p => {
+        const disp = disponibilidadePedido(p);
+        const atrasado = diasEntre(DATA_HOJE_ISO, p.precisaData) < 0;
+        return `
+          <div class="p-4 rounded-xl border-2 ${atrasado ? 'border-rose-200 bg-rose-50/30' : 'border-amber-200 bg-white'} space-y-2.5">
+            <div class="flex flex-wrap items-start justify-between gap-2">
+              <div>
+                <span class="font-mono text-[10px] text-slate-400">${escapeHtml(p.codigo)}</span>
+                <strong class="ml-1 text-sm text-slate-900">${escapeHtml(p.solicitante)}</strong>
+                <div class="text-[11px] text-slate-500">${escapeHtml(p.cargo || '')}${p.matricula ? ' · Mat. ' + escapeHtml(p.matricula) : ''}${p.box ? ' · ' + escapeHtml(p.box) : ''} · pedido em ${escapeHtml(p.criadoEm)}</div>
+              </div>
+              ${prazoPedidoHtml(p)}
+            </div>
+            <div class="text-slate-800">
+              ${p.itemTipo === 'equip' ? '🔌' : '📦'} <strong>${p.itemTipo === 'mat' ? `${p.qtd} ${escapeHtml(p.unidade)} · ` : ''}${escapeHtml(p.itemNome)}</strong>
+              <span class="font-mono text-[10px] text-slate-500">(${escapeHtml(p.itemCodigo)})</span>
+            </div>
+            ${p.obs ? `<div class="text-slate-600 italic">"${escapeHtml(p.obs)}"</div>` : ''}
+            <div class="text-[11px] font-bold ${disp.ok ? 'text-emerald-700' : 'text-rose-700'}">${disp.ok ? '✅' : '⛔'} ${escapeHtml(disp.texto)}</div>
+            ${STATE.pedRecusarId === p.id ? `
+              <div class="p-2.5 rounded-lg bg-slate-50 border border-slate-300 space-y-2">
+                <input id="ped-motivo-${p.id}" type="text" placeholder="Motivo (opcional) — ex.: equipamento em manutenção" onkeydown="if(event.key==='Enter'){recusarPedidoEmprestimo('${p.id}')}" class="w-full rounded-lg border border-slate-300 px-3 py-1.5 font-semibold" />
+                <div class="flex gap-2">
+                  <button type="button" onclick="recusarPedidoEmprestimo('${p.id}')" class="flex-1 py-1.5 rounded-lg bg-slate-700 hover:bg-slate-800 text-white font-black">Confirmar "não dá"</button>
+                  <button type="button" onclick="STATE.pedRecusarId='';renderApp()" class="px-3 py-1.5 rounded-lg bg-white border border-slate-300 font-bold">Voltar</button>
+                </div>
+              </div>
+            ` : `
+              <div class="flex items-center gap-2">
+                <button type="button" onclick="atenderPedidoEmprestimo('${p.id}')" class="px-4 py-2 rounded-xl font-black text-white ${disp.ok ? 'bg-[#8b0a31] hover:bg-[#6d0726]' : 'bg-slate-300 cursor-not-allowed'}">🤝 Emprestar</button>
+                <button type="button" onclick="STATE.pedRecusarId='${p.id}';renderApp()" class="px-3 py-2 rounded-xl text-slate-500 hover:text-slate-800 hover:bg-slate-100 font-bold">⊘ Não dá</button>
+              </div>
+            `}
+          </div>
+        `;
+      };
+
+      return `
+        <div class="space-y-5">
+          <div class="flex flex-wrap items-center justify-between gap-3">
+            <div>
+              <h2 class="text-base font-extrabold text-slate-900">📋 Pedidos de Empréstimo</h2>
+              <p class="text-xs text-slate-500">Quem precisa de um equipamento ou material pede antes. O balcão só confere e clica em <strong>Emprestar</strong>.</p>
+            </div>
+            ${!STATE.pedNovoAberto ? `<button type="button" onclick="abrirNovoPedido()" class="px-4 py-2 rounded-xl bg-[#8b0a31] hover:bg-[#6d0726] text-white text-xs font-extrabold">+ Novo Pedido</button>` : ''}
+          </div>
+
+          ${formNovo}
+
+          <div class="space-y-2.5 text-xs">
+            <h3 class="text-sm font-black text-slate-800">Esperando (${esperando.length})</h3>
+            ${esperando.length ? `<div class="grid grid-cols-1 xl:grid-cols-2 gap-3">${esperando.map(cardPedido).join('')}</div>`
+              : `<div class="card-panel p-8 text-center text-slate-500">Nenhum pedido esperando. 🎉</div>`}
+          </div>
+
+          ${resolvidos.length ? `
+            <div class="card-panel p-5 space-y-2 text-xs">
+              <h3 class="text-sm font-black text-slate-800">Últimos resolvidos</h3>
+              <div class="divide-y divide-slate-100">
+                ${resolvidos.map(p => `
+                  <div class="py-2 flex flex-wrap items-center justify-between gap-2">
+                    <div>
+                      <span class="font-mono text-[10px] text-slate-400">${escapeHtml(p.codigo)}</span>
+                      <strong class="ml-1">${escapeHtml(p.solicitante)}</strong> — ${p.itemTipo === 'mat' ? `${p.qtd} ${escapeHtml(p.unidade)} · ` : ''}${escapeHtml(p.itemNome)}
+                      ${p.status === 'recusado' ? `<div class="text-[11px] text-slate-500">Motivo: ${escapeHtml(p.motivoRecusa)}</div>` : ''}
+                    </div>
+                    <div class="flex items-center gap-2">
+                      <span class="px-2 py-0.5 rounded-full text-[10px] font-black ${p.status === 'atendido' ? 'bg-emerald-100 text-emerald-800' : 'bg-slate-200 text-slate-700'}">${p.status === 'atendido' ? '🤝 Emprestado' : '⊘ Não deu'} · ${escapeHtml(p.resolvidoEm || '')}</span>
+                      ${p.status === 'recusado' ? `<button type="button" onclick="reabrirPedidoEmprestimo('${p.id}')" class="text-[11px] text-slate-500 hover:underline">reabrir</button>` : ''}
+                    </div>
+                  </div>
+                `).join('')}
+              </div>
+            </div>
+          ` : ''}
         </div>
       `;
     }
@@ -3938,8 +5047,8 @@
     }
 
     function renderTabEmprestimos() {
-      const q = (STATE.emprestimoSearchQuery || '').trim().toLowerCase();
-      const lista = STATE.emprestimosAtivos.filter(e => !q || e.aluno.toLowerCase().includes(q) || e.equipamentoNome.toLowerCase().includes(q) || e.patrimonio.toLowerCase().includes(q));
+      const q = STATE.emprestimoSearchQuery || '';
+      const lista = STATE.emprestimosAtivos.filter(e => casaBusca(q, e.aluno, e.matricula, e.equipamentoNome, e.patrimonio));
       return `
         <div class="card-panel p-5 space-y-4">
           <div class="flex flex-wrap items-center justify-between gap-3">
@@ -3952,7 +5061,7 @@
               <button type="button" onclick="abrirModalNovoEmprestimo()" class="px-4 py-2 rounded-xl bg-indigo-600 text-white text-xs font-extrabold">+ Registrar Empréstimo</button>
             </div>
           </div>
-          <input type="text" value="${escapeHtml(STATE.emprestimoSearchQuery)}" oninput="STATE.emprestimoSearchQuery=this.value;renderApp()" placeholder="Buscar aluno, equipamento ou patrimônio..." class="w-full rounded-xl border border-slate-300 px-3.5 py-2 text-xs font-semibold" />
+          <input type="text" value="${escapeHtml(STATE.emprestimoSearchQuery)}" oninput="STATE.emprestimoSearchQuery=this.value;renderAppDebounce()" placeholder="Buscar aluno, equipamento ou patrimônio..." class="w-full rounded-xl border border-slate-300 px-3.5 py-2 text-xs font-semibold" />
           <div class="divide-y divide-slate-100 border border-slate-200 rounded-xl text-xs">
             ${lista.map(e => `
               <div class="p-4 flex flex-wrap items-center justify-between gap-3">
@@ -4411,11 +5520,13 @@
     function renderActiveTabContent() {
       switch (STATE.tabAtiva) {
         case 'est_painel': return renderTabEstPainel();
-        case 'est_inventario': return renderTabEstInventario();
+        case 'est_inventario':
+        case 'central_inventario': return renderTabEstInventario();
         case 'est_saida': return renderTabEstSaida();
         case 'est_transacoes': return renderTabEstTransacoes();
         case 'central_painel': return renderTabCentralPainel();
         case 'balcao': return renderTabBalcao();
+        case 'pedidos_emprestimo': return renderTabPedidosEmprestimo();
         case 'fila': return renderTabFila();
         case 'kits': return renderTabKits();
         case 'emprestimos': return renderTabEmprestimos();
@@ -4434,10 +5545,47 @@
     // =========================================================================
     // SEÇÃO 14: SHELL PRINCIPAL (MENU LATERAL FPP) & INICIALIZAÇÃO
     // =========================================================================
+    // Salvar no navegador é pesado: espera a pessoa parar de mexer por um instante
+    let _timerSalvar = null;
+    function agendarSalvarEstado() {
+      clearTimeout(_timerSalvar);
+      _timerSalvar = setTimeout(salvarEstadoLocal, 400);
+    }
+    window.addEventListener('beforeunload', () => { clearTimeout(_timerSalvar); salvarEstadoLocal(); });
+    window.addEventListener('pagehide', () => { clearTimeout(_timerSalvar); salvarEstadoLocal(); });
+
+    // Para campos de busca: atualiza a lista só quando a digitação dá uma pausa
+    let _timerRender = null;
+    function renderAppDebounce() {
+      clearTimeout(_timerRender);
+      _timerRender = setTimeout(renderApp, 150);
+    }
+
+    function capturarFocoCampo(root) {
+      const el = document.activeElement;
+      if (!el || !root.contains(el)) return null;
+      const tiposTexto = ['text', 'search', 'number', 'email', 'tel', 'password', ''];
+      if (!(el.tagName === 'TEXTAREA' || (el.tagName === 'INPUT' && tiposTexto.includes((el.getAttribute('type') || '').toLowerCase())))) return null;
+      let ini = null, fim = null;
+      try { ini = el.selectionStart; fim = el.selectionEnd; } catch (e) {}
+      return { id: el.id, ph: el.getAttribute('placeholder'), ini, fim };
+    }
+
+    function restaurarFocoCampo(root, foco) {
+      if (!foco) return;
+      const el = foco.id ? document.getElementById(foco.id)
+        : Array.from(root.querySelectorAll('input, textarea')).find(e => foco.ph && e.getAttribute('placeholder') === foco.ph);
+      if (!el) return;
+      el.focus();
+      try { if (foco.ini !== null) el.setSelectionRange(foco.ini, foco.fim); } catch (e) {}
+    }
+
     function renderApp() {
-      salvarEstadoLocal();
+      clearTimeout(_timerRender);
+      agendarSalvarEstado();
       const root = document.getElementById('app-root');
       if (!root) return;
+      const focoAnterior = capturarFocoCampo(root);
       const modCfg = MODULOS_CONFIG[STATE.moduloAtivo] || MODULOS_CONFIG.central;
       const pendentesCount = STATE.cotacoes.filter(c => c.status === 'pendente').length;
       const aprovadasCount = STATE.cotacoes.filter(c => c.status === 'aprovada').length;
@@ -4535,7 +5683,7 @@
                       </svg>
                       <span>Central de Distribuição</span>
                     </span>
-                    ${STATE.solicitacoes.length ? `<span class="px-1.5 py-0.5 rounded-full text-[10px] font-black bg-white/20 text-white">${STATE.solicitacoes.length}</span>` : ''}
+                    ${(STATE.solicitacoes.length + pedidosEsperando().length) ? `<span class="px-1.5 py-0.5 rounded-full text-[10px] font-black bg-white/20 text-white">${STATE.solicitacoes.length + pedidosEsperando().length}</span>` : ''}
                   </button>
 
                   <button
@@ -4576,17 +5724,6 @@
                       </svg>
                       <span>Configurações</span>
                     </button>
-
-                    <button
-                      type="button"
-                      onclick="openTvMode()"
-                      class="w-full text-left px-3.5 py-2.5 rounded-xl text-white/85 hover:bg-white/10 font-semibold flex items-center gap-3 transition"
-                    >
-                      <svg class="w-[18px] h-[18px] flex-shrink-0" fill="none" stroke="currentColor" stroke-width="1.9" viewBox="0 0 24 24">
-                        <rect x="2" y="4" width="20" height="14" rx="2"/><path stroke-linecap="round" d="M8 21h8M12 18v3"/>
-                      </svg>
-                      <span>Modo TV (Clínicas)</span>
-                    </button>
                   </div>
                 </nav>
               </div>
@@ -4626,6 +5763,7 @@
               ${modCfg.tabs.map(t => {
                 let badge = '';
                 if (t.id === 'fin_cot_pendentes' && pendentesCount > 0) badge = ` <span class="ml-1 px-1.5 py-0.5 rounded-full bg-amber-400 text-slate-950 text-[10px] font-black">${pendentesCount}</span>`;
+                if (t.id === 'pedidos_emprestimo' && pedidosEsperando().length > 0) badge = ` <span class="ml-1 px-1.5 py-0.5 rounded-full bg-amber-400 text-slate-950 text-[10px] font-black">${pedidosEsperando().length}</span>`;
                 if (t.id === 'fin_cot_aprovadas' && aprovadasCount > 0) badge = ` <span class="ml-1 px-1.5 py-0.5 rounded-full bg-emerald-500 text-white text-[10px] font-black">${aprovadasCount}</span>`;
                 return `
                   <button
@@ -4645,6 +5783,7 @@
           </main>
         </div>
       `;
+      restaurarFocoCampo(root, focoAnterior);
     }
 
     // =========================================================================
@@ -4663,6 +5802,13 @@
     function initApp() {
       try {
         carregarEstadoLocal();
+        if (JANELA_SO_TV) {
+          document.title = 'TV · Central de Distribuição';
+          STATE.tvModeOpen = true;
+          renderTvMode();
+          iniciarTimersTv();
+          return;
+        }
         renderApp();
       } catch (err) {
         console.error('Erro ao inicializar o Portal Administrativo:', err);
