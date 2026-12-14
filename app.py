@@ -37,7 +37,21 @@ def _versao_estatico(endpoint, values):
         if os.path.isfile(caminho):
             values['v'] = int(os.path.getmtime(caminho))
 
+# Na Vercel só a pasta /tmp aceita gravação (e ela é apagada de vez em quando):
+# lá os dados ficam no Postgres (DATABASE_URL) e a chave vem de SECRET_KEY.
+NA_VERCEL = bool(os.environ.get('VERCEL'))
+if NA_VERCEL:
+    app.instance_path = '/tmp/fpp-instance'
 os.makedirs(app.instance_path, exist_ok=True)
+
+
+def _url_do_banco():
+    url = os.environ.get('DATABASE_URL') or os.environ.get('POSTGRES_URL')
+    if not url:
+        return 'sqlite:///' + os.path.join(app.instance_path, 'fpp.db')
+    if url.startswith('postgres://'):  # SQLAlchemy só aceita "postgresql://"
+        url = 'postgresql://' + url[len('postgres://'):]
+    return url
 
 
 def _chave_secreta():
@@ -54,11 +68,13 @@ def _chave_secreta():
 
 app.config.update(
     SECRET_KEY=_chave_secreta(),
-    SQLALCHEMY_DATABASE_URI=os.environ.get('DATABASE_URL') or 'sqlite:///' + os.path.join(app.instance_path, 'fpp.db'),
+    SQLALCHEMY_DATABASE_URI=_url_do_banco(),
+    # conexões curtas: o servidor da Vercel liga e desliga sozinho
+    SQLALCHEMY_ENGINE_OPTIONS={'pool_pre_ping': True, 'pool_recycle': 280},
     SQLALCHEMY_TRACK_MODIFICATIONS=False,
     SESSION_COOKIE_HTTPONLY=True,
     SESSION_COOKIE_SAMESITE='Lax',
-    SESSION_COOKIE_SECURE=os.environ.get('COOKIE_SEGURO') == '1',
+    SESSION_COOKIE_SECURE=os.environ.get('COOKIE_SEGURO') == '1' or NA_VERCEL,
     PERMANENT_SESSION_LIFETIME=timedelta(days=30),
     MAX_CONTENT_LENGTH=30 * 1024 * 1024,
 )
